@@ -13,6 +13,7 @@ from app.schemas.endpoints import (
     EndpointResponse,
 )
 from app.services.security import generate_signing_secret
+from app.services.ssrf import SSRFBlockedError, validate_target_url
 
 router = APIRouter(prefix="/api/endpoints", tags=["endpoints"])
 
@@ -28,6 +29,17 @@ async def create_endpoint(
     settings: Settings = Depends(get_settings),
 ) -> EndpointCreatedResponse:
     """Register a webhook endpoint and return its signing_secret once."""
+    try:
+        validated_url = await validate_target_url(
+            body.target_url,
+            allow_local=settings.allow_local_target_urls,
+        )
+    except SSRFBlockedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid target_url: {exc}",
+        ) from exc
+
     signing_secret = body.signing_secret or generate_signing_secret()
     ttl_seconds = (
         body.idempotency_ttl_seconds
@@ -37,7 +49,7 @@ async def create_endpoint(
 
     endpoint = Endpoint(
         name=body.name,
-        target_url=body.target_url,
+        target_url=validated_url,
         signing_secret=signing_secret,
         expected_schema=body.expected_schema,
         rate_limit_rps=body.rate_limit_rps,

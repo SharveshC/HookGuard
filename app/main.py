@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.endpoints import router as endpoints_router
+from app.api.events import router as events_router
 from app.api.ingest import router as ingest_router
 from app.core.config import get_settings
 from app.db import models  # noqa: F401 - register ORM models on Base.metadata
@@ -52,7 +53,7 @@ _is_prod = settings.app_env == "production"
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
     docs_url=None if _is_prod else "/docs",
     redoc_url=None if _is_prod else "/redoc",
@@ -60,6 +61,7 @@ app = FastAPI(
 )
 
 app.include_router(endpoints_router)
+app.include_router(events_router)
 app.include_router(ingest_router)
 
 

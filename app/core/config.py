@@ -28,6 +28,17 @@ class Settings(BaseSettings):
     max_payload_bytes: int = Field(default=1_048_576, gt=0, le=10_485_760)
     default_idempotency_ttl_seconds: int = Field(default=86_400, gt=0, le=604_800)
 
+    # Delivery worker, retry policy, and outbound security.
+    worker_poll_interval_seconds: float = Field(default=1.0, gt=0, le=60.0)
+    worker_batch_size: int = Field(default=20, ge=1, le=500)
+    worker_concurrency: int = Field(default=10, ge=1, le=200)
+    worker_lease_timeout_seconds: float = Field(default=30.0, gt=0, le=600.0)
+    delivery_timeout_seconds: float = Field(default=10.0, gt=0, le=60.0)
+    max_delivery_attempts: int = Field(default=5, ge=1, le=20)
+    base_backoff_seconds: float = Field(default=2.0, gt=0, le=300.0)
+    max_backoff_seconds: float = Field(default=300.0, gt=0, le=86_400.0)
+    allow_local_target_urls: bool = False
+
     # Connection pool and readiness probe tuning.
     db_pool_size: int = Field(default=5, ge=1, le=50)
     db_max_overflow: int = Field(default=10, ge=0, le=100)
