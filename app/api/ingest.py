@@ -13,13 +13,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_redis
 from app.core.config import Settings, get_settings
 from app.db.database import get_db
-from app.db.models import Endpoint, Event, EventStatus
+from app.db.models import (
+    DriftMode,
+    Endpoint,
+    Event,
+    EventStatus,
+    SchemaPatchStatus,
+    utc_now,
+)
 from app.schemas.ingest import IngestResponse
 from app.services.idempotency import (
     claim_idempotency_key,
     release_idempotency_key,
     resolve_idempotency_key,
 )
+from app.services.patching import (
+    evaluate_patch_on_payload,
+    get_or_create_schema_patch,
+    propose_patch,
+)
+from app.services.schema_drift import compute_drift_fingerprint, detect_schema_drift
 from app.services.security import (
     SIGNATURE_HEADER,
     sanitize_headers,
@@ -159,16 +172,84 @@ async def ingest_webhook(
             content=duplicate_resp.model_dump(mode="json"),
         )
 
-    # 8. Persist event in PostgreSQL with rollback + Redis key release on failure.
-    event = Event(
-        endpoint_id=endpoint.id,
-        external_event_id=idempotency_key,
-        raw_headers=sanitize_headers(request.headers),
-        raw_payload=payload,
-        status=EventStatus.PENDING,
-    )
-    db.add(event)
+    # 8. Deterministic schema drift check + patch/quarantine/auto-apply & persistence.
     try:
+        findings = detect_schema_drift(payload, endpoint.expected_schema)
+        event_status = EventStatus.PENDING
+        patched_payload: dict[str, Any] | None = None
+        drift_report: list[dict[str, Any]] | None = None
+        schema_patch_id: uuid.UUID | None = None
+        next_retry_at = utc_now()
+        last_error: str | None = None
+        response_status: str = "accepted"
+
+        if findings:
+            drift_report = findings
+            fingerprint = compute_drift_fingerprint(findings)
+            proposed_ops, is_safe = propose_patch(payload, endpoint.expected_schema, findings)
+            patch = await get_or_create_schema_patch(
+                db,
+                endpoint_id=endpoint.id,
+                schema_fingerprint=fingerprint,
+                drift_report=findings,
+                operations=proposed_ops,
+                is_safe_auto_apply=is_safe,
+            )
+            schema_patch_id = patch.id
+
+            should_apply = False
+            if patch.status == SchemaPatchStatus.APPROVED:
+                should_apply = True
+            elif (
+                patch.status == SchemaPatchStatus.PENDING_REVIEW
+                and endpoint.drift_mode == DriftMode.AUTO_APPLY
+                and patch.is_safe_auto_apply
+            ):
+                should_apply = True
+
+            if should_apply:
+                candidate, valid, apply_errors, post_errors = evaluate_patch_on_payload(
+                    payload,
+                    patch.operations,
+                    endpoint.expected_schema,
+                )
+                if valid:
+                    patched_payload = candidate
+                    event_status = EventStatus.PENDING
+                    response_status = "accepted"
+                else:
+                    event_status = EventStatus.QUARANTINED
+                    next_retry_at = None
+                    reason = (
+                        "; ".join(apply_errors)
+                        if apply_errors
+                        else f"{len(post_errors)} schema error(s) remain after patching."
+                    )
+                    last_error = f"Quarantined after patch validation failure: {reason}"
+                    response_status = "quarantined"
+            else:
+                event_status = EventStatus.QUARANTINED
+                next_retry_at = None
+                last_error = (
+                    "Schema drift patch was rejected."
+                    if patch.status == SchemaPatchStatus.REJECTED
+                    else "Schema drift detected; quarantined for review."
+                )
+                response_status = "quarantined"
+
+        event = Event(
+            endpoint_id=endpoint.id,
+            external_event_id=idempotency_key,
+            raw_headers=sanitize_headers(request.headers),
+            raw_payload=payload,
+            patched_payload=patched_payload,
+            status=event_status,
+            last_error=last_error,
+            drift_report=drift_report,
+            schema_patch_id=schema_patch_id,
+            next_retry_at=next_retry_at,
+        )
+        db.add(event)
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -190,11 +271,12 @@ async def ingest_webhook(
             detail="Event persistence failed; please retry.",
         ) from exc
 
-    # 9. Return 202 Accepted without blocking on downstream delivery.
+    # 9. Return 202 Accepted (accepted or quarantined) without blocking on delivery.
     accepted_resp = IngestResponse(
         event_id=event.id,
-        status="accepted",
+        status=response_status,  # type: ignore[arg-type]
         idempotency_key=idempotency_key,
+        patch_id=schema_patch_id,
     )
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,

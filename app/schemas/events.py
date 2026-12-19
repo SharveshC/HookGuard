@@ -32,6 +32,7 @@ class EventSummaryResponse(BaseModel):
     status: EventStatus
     attempt_count: int
     last_error: str | None
+    schema_patch_id: uuid.UUID | None = None
     next_retry_at: datetime | None
     created_at: datetime
     updated_at: datetime
@@ -43,6 +44,7 @@ class EventDetailResponse(EventSummaryResponse):
     raw_headers: dict[str, str]
     raw_payload: dict[str, Any]
     patched_payload: dict[str, Any] | None
+    drift_report: list[dict[str, Any]] | None = None
     delivery_attempts: list[DeliveryAttemptResponse]
 
 

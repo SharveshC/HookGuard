@@ -11,6 +11,7 @@ from app.schemas.endpoints import (
     EndpointCreate,
     EndpointCreatedResponse,
     EndpointResponse,
+    EndpointUpdate,
 )
 from app.services.security import generate_signing_secret
 from app.services.ssrf import SSRFBlockedError, validate_target_url
@@ -84,4 +85,47 @@ async def get_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Endpoint not found.",
         )
+    return EndpointResponse.model_validate(endpoint)
+
+
+@router.patch("/{endpoint_id}", response_model=EndpointResponse)
+async def update_endpoint(
+    endpoint_id: uuid.UUID,
+    body: EndpointUpdate,
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> EndpointResponse:
+    """Update endpoint settings without rotating or exposing signing_secret."""
+    endpoint = await db.get(Endpoint, endpoint_id)
+    if endpoint is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Endpoint not found.",
+        )
+
+    updates = body.model_dump(exclude_unset=True)
+    for field_name, value in updates.items():
+        if value is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Field '{field_name}' cannot be null.",
+            )
+
+    if "target_url" in updates:
+        try:
+            updates["target_url"] = await validate_target_url(
+                updates["target_url"],
+                allow_local=settings.allow_local_target_urls,
+            )
+        except SSRFBlockedError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid target_url: {exc}",
+            ) from exc
+
+    for field_name, value in updates.items():
+        setattr(endpoint, field_name, value)
+
+    await db.commit()
+    await db.refresh(endpoint)
     return EndpointResponse.model_validate(endpoint)

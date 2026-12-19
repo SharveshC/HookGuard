@@ -5,7 +5,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
-from app.db.models import DeliveryAttempt, Event, EventStatus, utc_now
+from app.db.models import (
+    DeliveryAttempt,
+    Endpoint,
+    Event,
+    EventStatus,
+    SchemaPatch,
+    SchemaPatchStatus,
+    utc_now,
+)
 from app.schemas.events import (
     DeliveryAttemptResponse,
     EventDetailResponse,
@@ -13,6 +21,8 @@ from app.schemas.events import (
     EventSummaryResponse,
     ReplayResponse,
 )
+from app.services.patching import evaluate_patch_on_payload
+from app.services.schema_drift import detect_schema_drift
 
 router = APIRouter(prefix="/api/events", tags=["events"])
 
@@ -79,6 +89,7 @@ async def get_event(
         raw_headers=event.raw_headers,
         raw_payload=event.raw_payload,
         patched_payload=event.patched_payload,
+        drift_report=event.drift_report,
         delivery_attempts=[DeliveryAttemptResponse.model_validate(a) for a in attempts],
     )
 
@@ -110,6 +121,46 @@ async def replay_event(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Cannot replay event in status '{event.status.value}'.",
         )
+
+    if event.status == EventStatus.QUARANTINED:
+        endpoint = await db.get(Endpoint, event.endpoint_id)
+        if endpoint is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Endpoint not found.",
+            )
+
+        existing_patched_valid = (
+            event.patched_payload is not None
+            and not detect_schema_drift(event.patched_payload, endpoint.expected_schema)
+        )
+        if not existing_patched_valid:
+            patch = (
+                await db.get(SchemaPatch, event.schema_patch_id)
+                if event.schema_patch_id is not None
+                else None
+            )
+            if patch is None or patch.status != SchemaPatchStatus.APPROVED:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Cannot replay QUARANTINED event until a schema patch is approved.",
+                )
+            patched_payload, valid, apply_errors, validation_errors = evaluate_patch_on_payload(
+                event.raw_payload,
+                patch.operations,
+                endpoint.expected_schema,
+            )
+            if not valid:
+                reason = (
+                    "; ".join(apply_errors)
+                    if apply_errors
+                    else f"{len(validation_errors)} schema error(s) remain after patching."
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Approved patch does not satisfy current expected_schema: {reason}",
+                )
+            event.patched_payload = patched_payload
 
     now = utc_now()
     event.status = EventStatus.PENDING

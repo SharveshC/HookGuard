@@ -43,6 +43,12 @@ class EventStatus(str, enum.Enum):
     QUARANTINED = "QUARANTINED"
 
 
+class SchemaPatchStatus(str, enum.Enum):
+    PENDING_REVIEW = "PENDING_REVIEW"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
 class Endpoint(Base):
     """Registered downstream webhook destination and schema contract."""
 
@@ -143,6 +149,13 @@ class Event(Base):
     )
     attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    drift_report: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    schema_patch_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("schema_patches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     next_retry_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
@@ -168,6 +181,7 @@ class Event(Base):
     )
 
     endpoint: Mapped["Endpoint"] = relationship(back_populates="events")
+    schema_patch: Mapped["SchemaPatch | None"] = relationship(back_populates="events")
     delivery_attempts: Mapped[list["DeliveryAttempt"]] = relationship(
         back_populates="event",
         cascade="all, delete-orphan",
@@ -209,9 +223,16 @@ class DeliveryAttempt(Base):
 
 
 class SchemaPatch(Base):
-    """Stored field-mapping patch generated for a drifted payload fingerprint."""
+    """Stored deterministic patch proposal for a drifted schema fingerprint."""
 
     __tablename__ = "schema_patches"
+    __table_args__ = (
+        UniqueConstraint(
+            "endpoint_id",
+            "schema_fingerprint",
+            name="uq_schema_patches_endpoint_fingerprint",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     endpoint_id: Mapped[uuid.UUID] = mapped_column(
@@ -221,7 +242,39 @@ class SchemaPatch(Base):
         index=True,
     )
     schema_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    field_mapping: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    field_mapping: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    drift_report: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
+    operations: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
+    is_safe_auto_apply: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    status: Mapped[SchemaPatchStatus] = mapped_column(
+        SQLEnum(
+            SchemaPatchStatus,
+            name="schema_patch_status",
+            native_enum=False,
+            validate_strings=True,
+            create_constraint=True,
+            length=32,
+        ),
+        nullable=False,
+        default=SchemaPatchStatus.PENDING_REVIEW,
+        server_default=SchemaPatchStatus.PENDING_REVIEW.value,
+        index=True,
+    )
     approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -229,5 +282,13 @@ class SchemaPatch(Base):
         default=utc_now,
         server_default=func.now(),
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now,
+        server_default=func.now(),
+    )
 
     endpoint: Mapped["Endpoint"] = relationship(back_populates="schema_patches")
+    events: Mapped[list["Event"]] = relationship(back_populates="schema_patch")

@@ -8,5 +8,6 @@ class IngestResponse(BaseModel):
     """Response returned immediately by the ingestion gateway."""
 
     event_id: uuid.UUID | None = None
-    status: Literal["accepted", "duplicate"]
+    status: Literal["accepted", "duplicate", "quarantined"]
     idempotency_key: str
+    patch_id: uuid.UUID | None = None
