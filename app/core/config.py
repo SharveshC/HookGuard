@@ -24,8 +24,9 @@ class Settings(BaseSettings):
     database_url: SecretStr
     redis_url: SecretStr
 
-    # Ingestion protection enforced in Module 2+.
+    # Ingestion protection and idempotency defaults.
     max_payload_bytes: int = Field(default=1_048_576, gt=0, le=10_485_760)
+    default_idempotency_ttl_seconds: int = Field(default=86_400, gt=0, le=604_800)
 
     # Connection pool and readiness probe tuning.
     db_pool_size: int = Field(default=5, ge=1, le=50)

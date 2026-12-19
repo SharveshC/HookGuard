@@ -47,6 +47,10 @@ class Endpoint(Base):
     __tablename__ = "endpoints"
     __table_args__ = (
         CheckConstraint("rate_limit_rps > 0", name="ck_endpoints_rate_limit_positive"),
+        CheckConstraint(
+            "idempotency_ttl_seconds > 0",
+            name="ck_endpoints_idempotency_ttl_positive",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -55,6 +59,12 @@ class Endpoint(Base):
     signing_secret: Mapped[str] = mapped_column(String(255), nullable=False)
     expected_schema: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     rate_limit_rps: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    idempotency_ttl_seconds: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=86_400,
+        server_default="86400",
+    )
     drift_mode: Mapped[DriftMode] = mapped_column(
         SQLEnum(
             DriftMode,
@@ -102,6 +112,12 @@ class Event(Base):
         index=True,
     )
     external_event_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    raw_headers: Mapped[dict[str, str]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=dict,
+        server_default="{}",
+    )
     raw_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     patched_payload: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     status: Mapped[EventStatus] = mapped_column(

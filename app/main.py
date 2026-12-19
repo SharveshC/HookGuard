@@ -11,6 +11,8 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.endpoints import router as endpoints_router
+from app.api.ingest import router as ingest_router
 from app.core.config import get_settings
 from app.db import models  # noqa: F401 - register ORM models on Base.metadata
 from app.db.database import Base, engine
@@ -50,12 +52,15 @@ _is_prod = settings.app_env == "production"
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
     docs_url=None if _is_prod else "/docs",
     redoc_url=None if _is_prod else "/redoc",
     openapi_url=None if _is_prod else "/openapi.json",
 )
+
+app.include_router(endpoints_router)
+app.include_router(ingest_router)
 
 
 async def _check_postgres() -> bool:
