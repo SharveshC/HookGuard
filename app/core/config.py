@@ -1,0 +1,55 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed application settings loaded from environment variables and `.env`."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "HookGuard"
+    app_env: Literal["development", "staging", "production"] = "development"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    sql_echo: bool = False
+
+    # Required DSNs: missing or invalid values fail fast on startup.
+    database_url: SecretStr
+    redis_url: SecretStr
+
+    # Ingestion protection enforced in Module 2+.
+    max_payload_bytes: int = Field(default=1_048_576, gt=0, le=10_485_760)
+
+    # Connection pool and readiness probe tuning.
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    healthcheck_timeout_seconds: float = Field(default=2.0, gt=0, le=30.0)
+
+    @field_validator("database_url")
+    @classmethod
+    def validate_database_url(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value()
+        if not raw.startswith("postgresql+asyncpg://"):
+            raise ValueError("DATABASE_URL must use the 'postgresql+asyncpg://' scheme.")
+        return value
+
+    @field_validator("redis_url")
+    @classmethod
+    def validate_redis_url(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value()
+        if not raw.startswith(("redis://", "rediss://")):
+            raise ValueError("REDIS_URL must use the 'redis://' or 'rediss://' scheme.")
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the cached singleton Settings instance."""
+    return Settings()
