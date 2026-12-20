@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Activity,
   GitPullRequest,
@@ -15,8 +15,15 @@ import {
   setAdminApiKey,
   setUnauthorizedHandler,
 } from "./lib/api";
+import { useGlidingIndicator } from "./lib/motion";
 import type { EventStatus, HealthResponse, SchemaPatchStatus } from "./types/api";
 import { Modal } from "./components/Modal";
+import {
+  ActionButton,
+  HoldToConfirmButton,
+  SquashSwitch,
+  type ActionState,
+} from "./components/MotionPrimitives";
 import { EndpointsPage } from "./pages/EndpointsPage";
 import { EventsPage } from "./pages/EventsPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -103,16 +110,75 @@ function ServiceHealthRow({ label, up }: { label: string; up: boolean | null }) 
   );
 }
 
+function SidebarNav({
+  activeKey,
+  onNavigate,
+}: {
+  activeKey: RouteState["page"];
+  onNavigate: (hash: string) => void;
+}) {
+  const navRef = useRef<HTMLDivElement | null>(null);
+  const indicator = useGlidingIndicator(navRef, activeKey);
+
+  return (
+    <nav className="flex-1 px-2 py-3" aria-label="Primary navigation">
+      <div className="mb-2 px-2.5 text-[10px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+        Console
+      </div>
+      <div ref={navRef} className="relative space-y-0.5">
+        {/* Gliding 2px white left indicator */}
+        {indicator.visible ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-0 z-10 w-[2px] bg-white"
+            style={{
+              height: `${Math.max(16, indicator.height - 8)}px`,
+              transform: `translate3d(0, ${indicator.y + 4}px, 0)`,
+              transition: indicator.ready
+                ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+                : "none",
+            }}
+          />
+        ) : null}
+
+        {NAV_ITEMS.map(({ key, label, hash, icon: Icon }) => {
+          const active = activeKey === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              data-glide-key={key}
+              onClick={() => onNavigate(hash)}
+              className={`relative flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-1.5 text-[13px] transition-colors ${
+                active
+                  ? "bg-[#111111] font-medium text-white"
+                  : "text-[#A1A1A1] hover:bg-[#0D0D0D] hover:text-white"
+              }`}
+            >
+              <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-white" : "text-[#666666]"}`} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() => parseHash(window.location.hash));
   const [refreshToken, setRefreshToken] = useState(0);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authOriginRect, setAuthOriginRect] = useState<DOMRect | null>(null);
   const [authReason, setAuthReason] = useState<string | null>(null);
   const [apiKeyDraft, setApiKeyDraft] = useState(() => getAdminApiKey());
   const [hasSavedKey, setHasSavedKey] = useState(() => Boolean(getAdminApiKey()));
+  const [saveKeyState, setSaveKeyState] = useState<ActionState>("idle");
+  const saveTimerRef = useRef<number | null>(null);
 
   const navigate = useCallback((hash: string) => {
     window.location.hash = hash;
@@ -124,6 +190,7 @@ export default function App() {
     setUnauthorizedHandler((detail) => {
       setAuthReason(detail);
       setApiKeyDraft(getAdminApiKey());
+      setAuthOriginRect(null);
       setAuthModalOpen(true);
     });
     return () => setUnauthorizedHandler(null);
@@ -137,17 +204,38 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    };
+  }, []);
+
   const triggerRefresh = useCallback(() => {
     setRefreshToken((n) => n + 1);
   }, []);
 
+  function openAuthModal(triggerEl?: HTMLElement | null) {
+    setAuthReason(null);
+    setSaveKeyState("idle");
+    setApiKeyDraft(getAdminApiKey());
+    setAuthOriginRect(triggerEl ? triggerEl.getBoundingClientRect() : null);
+    setAuthModalOpen(true);
+    setMobileNavOpen(false);
+  }
+
   function handleSaveApiKey(event: FormEvent) {
     event.preventDefault();
+    setSaveKeyState("loading");
     setAdminApiKey(apiKeyDraft);
     setHasSavedKey(Boolean(apiKeyDraft.trim()));
     setAuthReason(null);
-    setAuthModalOpen(false);
+    setSaveKeyState("success");
     triggerRefresh();
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      setSaveKeyState("idle");
+      setAuthModalOpen(false);
+    }, 360);
   }
 
   function handleClearApiKey() {
@@ -155,6 +243,7 @@ export default function App() {
     setApiKeyDraft("");
     setHasSavedKey(false);
     setAuthReason(null);
+    setSaveKeyState("idle");
     setAuthModalOpen(false);
     triggerRefresh();
   }
@@ -179,7 +268,7 @@ export default function App() {
         ? route.selectedId.slice(0, 8)
         : null;
 
-  const sidebarContent = (
+  const renderSidebarContent = () => (
     <>
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#1F1F1F] px-4">
         <button
@@ -210,37 +299,7 @@ export default function App() {
         </button>
       </div>
 
-      <nav className="flex-1 px-2 py-3" aria-label="Primary navigation">
-        <div className="mb-2 px-2.5 text-[10px] font-medium uppercase tracking-[0.06em] text-[#666666]">
-          Console
-        </div>
-        <div className="space-y-0.5">
-          {NAV_ITEMS.map(({ key, label, hash, icon: Icon }) => {
-            const active = route.page === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => navigate(hash)}
-                className={`relative flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-1.5 text-[13px] transition-colors ${
-                  active
-                    ? "bg-[#111111] font-medium text-white"
-                    : "text-[#A1A1A1] hover:bg-[#0D0D0D] hover:text-white"
-                }`}
-              >
-                {active ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-1 left-0 top-1 w-[2px] bg-white"
-                  />
-                ) : null}
-                <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? "text-white" : "text-[#666666]"}`} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <SidebarNav activeKey={route.page} onNavigate={navigate} />
 
       <div className="shrink-0 border-t border-[#1F1F1F] p-3.5">
         <div className="mb-2.5 text-[10px] font-medium uppercase tracking-[0.06em] text-[#666666]">
@@ -253,12 +312,7 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => {
-            setAuthReason(null);
-            setApiKeyDraft(getAdminApiKey());
-            setAuthModalOpen(true);
-            setMobileNavOpen(false);
-          }}
+          onClick={(e) => openAuthModal(e.currentTarget)}
           className={`mt-3.5 flex w-full items-center justify-between rounded-[6px] border px-2.5 py-1.5 text-[12px] transition-colors ${
             hasSavedKey
               ? "border-[#525252] bg-[#141414] text-white hover:bg-[#1A1A1A]"
@@ -281,15 +335,15 @@ export default function App() {
     <div className="min-h-screen bg-black text-white">
       {/* Desktop fixed 220px sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[220px] flex-col border-r border-[#1F1F1F] bg-[#050505] lg:flex">
-        {sidebarContent}
+        {renderSidebarContent()}
       </aside>
 
       {/* Mobile slide-in sidebar */}
       {mobileNavOpen ? (
         <div className="fixed inset-0 z-40 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/75" onClick={() => setMobileNavOpen(false)} />
+          <div className="hg-backdrop-enter fixed inset-0 bg-black/75" onClick={() => setMobileNavOpen(false)} />
           <aside className="relative z-10 flex w-[220px] flex-col border-r border-[#1F1F1F] bg-[#050505]">
-            {sidebarContent}
+            {renderSidebarContent()}
           </aside>
         </div>
       ) : null}
@@ -320,37 +374,16 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoRefresh}
-              onClick={() => setAutoRefresh((prev) => !prev)}
-              className="inline-flex h-7 items-center gap-2 rounded-[6px] border border-[#262626] bg-[#0A0A0A] px-2.5 text-[12px] text-[#A1A1A1] transition-colors hover:border-[#333333] hover:text-white"
-            >
-              <span
-                aria-hidden="true"
-                className={`relative inline-flex h-3.5 w-6 items-center rounded-full border transition-colors ${
-                  autoRefresh
-                    ? "border-white bg-white"
-                    : "border-[#333333] bg-[#141414]"
-                }`}
-              >
-                <span
-                  className={`h-2.5 w-2.5 rounded-full transition-transform ${
-                    autoRefresh ? "translate-x-[11px] bg-black" : "translate-x-[1px] bg-[#666666]"
-                  }`}
-                />
-              </span>
-              <span className="hidden font-mono text-[11px] sm:inline">5s</span>
-            </button>
+            <SquashSwitch
+              checked={autoRefresh}
+              onChange={setAutoRefresh}
+              label="5s"
+              ariaLabel="Toggle 5 second auto-refresh"
+            />
 
             <button
               type="button"
-              onClick={() => {
-                setAuthReason(null);
-                setApiKeyDraft(getAdminApiKey());
-                setAuthModalOpen(true);
-              }}
+              onClick={(e) => openAuthModal(e.currentTarget)}
               title={hasSavedKey ? "Admin API key configured" : "Set Admin API key"}
               className={`inline-flex h-7 items-center gap-1.5 rounded-[6px] border px-2.5 text-[12px] transition-colors ${
                 hasSavedKey
@@ -362,14 +395,16 @@ export default function App() {
               <span className="hidden sm:inline">Key</span>
             </button>
 
-            <button
+            <ActionButton
               type="button"
+              magnetic
+              variant="secondary"
               onClick={triggerRefresh}
-              className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-[#262626] bg-[#0A0A0A] px-2.5 text-[12px] text-[#EDEDED] transition-colors hover:border-[#333333] hover:bg-[#111111]"
+              className="h-7 px-2.5 text-[12px]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Refresh</span>
-            </button>
+            </ActionButton>
           </div>
         </header>
 
@@ -411,6 +446,7 @@ export default function App() {
         <Modal
           title="Admin API Key"
           subtitle="Stored in sessionStorage for this tab only and sent as X-API-Key on /api/* requests."
+          originRect={authOriginRect}
           onClose={() => setAuthModalOpen(false)}
         >
           <form onSubmit={handleSaveApiKey} className="space-y-4">
@@ -435,14 +471,14 @@ export default function App() {
                 className="w-full rounded-[6px] border border-[#262626] bg-black px-3 py-2 font-mono text-[12px] text-white placeholder-[#525252] focus:border-[#525252]"
               />
             </label>
-            <div className="flex items-center justify-between border-t border-[#1F1F1F] pt-4">
-              <button
-                type="button"
-                onClick={handleClearApiKey}
-                className="rounded-[6px] border border-[#262626] bg-[#0A0A0A] px-3 py-1.5 text-[12px] text-[#EDEDED] hover:border-[#333333] hover:bg-[#111111]"
-              >
-                Clear Key
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1F1F1F] pt-4">
+              <HoldToConfirmButton
+                label="Hold to Clear"
+                holdingLabel="Keep holding…"
+                disabled={!hasSavedKey}
+                onConfirm={handleClearApiKey}
+                className="min-w-[116px]"
+              />
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -451,12 +487,16 @@ export default function App() {
                 >
                   Cancel
                 </button>
-                <button
+                <ActionButton
                   type="submit"
-                  className="rounded-[6px] bg-white px-3.5 py-1.5 text-[12px] font-medium text-black hover:bg-[#E5E5E5]"
+                  variant="primary"
+                  state={saveKeyState}
+                  loadingLabel="Saving…"
+                  successLabel="Saved"
+                  className="h-7 min-w-[116px] px-3.5 text-[12px]"
                 >
                   Save &amp; Reload
-                </button>
+                </ActionButton>
               </div>
             </div>
           </form>

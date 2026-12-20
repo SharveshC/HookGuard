@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, ExternalLink, Eye } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Copy, ExternalLink, Eye } from "lucide-react";
 import { api, getErrorMessage } from "../lib/api";
 import { copyToClipboard, formatRelativeTime, prettyJson, truncateId } from "../lib/format";
+import { useGlidingIndicator } from "../lib/motion";
 import type {
   EndpointResponse,
   EventSummaryResponse,
@@ -14,6 +15,12 @@ import type {
 import { ErrorBanner } from "../components/ErrorBanner";
 import { JsonBlock } from "../components/JsonBlock";
 import { Modal } from "../components/Modal";
+import {
+  ActionButton,
+  HoldToConfirmButton,
+  Skeleton,
+  type ActionState,
+} from "../components/MotionPrimitives";
 import { PatchStatusBadge } from "../components/StatusBadge";
 
 interface SchemaPatchesPageProps {
@@ -66,7 +73,11 @@ export function SchemaPatchesPage({
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyStates, setCopyStates] = useState<Record<string, ActionState>>({});
+
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const activeTabKey = statusFilter || "ALL";
+  const pill = useGlidingIndicator(tabsRef, activeTabKey);
 
   useEffect(() => {
     setStatusFilter(initialStatus);
@@ -111,11 +122,13 @@ export function SchemaPatchesPage({
 
   async function handleCopyFingerprint(patchId: string, fp: string) {
     const ok = await copyToClipboard(fp);
-    if (ok) {
-      setCopiedId(patchId);
-      window.setTimeout(() => setCopiedId(null), 1500);
-    }
+    setCopyStates((prev) => ({ ...prev, [patchId]: ok ? "success" : "error" }));
+    window.setTimeout(() => {
+      setCopyStates((prev) => ({ ...prev, [patchId]: "idle" }));
+    }, 1200);
   }
+
+  const initialLoading = loading && items.length === 0;
 
   return (
     <div className="space-y-5">
@@ -123,37 +136,58 @@ export function SchemaPatchesPage({
         <div>
           <h1 className="text-[22px] font-medium tracking-[-0.025em] text-white">Schema Patches</h1>
           <p className="mt-1 text-[13px] text-[#A1A1A1]">
-            Review deterministic drift proposals, preview transformations, approve &amp; apply, or reject.
+            Review deterministic drift proposals, preview transformations, approve &amp; apply, or hold to reject.
           </p>
         </div>
 
-        {/* Segmented monochrome status tabs */}
-        <div className="flex flex-wrap items-center gap-px border border-[#1F1F1F] bg-[#1F1F1F] p-px">
-          <button
-            type="button"
-            onClick={() => setStatusFilter("")}
-            className={`px-2.5 py-1 font-mono text-[11px] transition-colors ${
-              statusFilter === ""
-                ? "bg-white font-medium text-black"
-                : "bg-[#0A0A0A] text-[#A1A1A1] hover:bg-[#141414] hover:text-white"
-            }`}
+        {/* Segmented monochrome status tabs with gliding white pill */}
+        <div className="overflow-x-auto">
+          <div
+            ref={tabsRef}
+            className="relative inline-flex items-center border border-[#1F1F1F] bg-[#0A0A0A] p-0.5"
           >
-            ALL
-          </button>
-          {PATCH_STATUSES.map((s) => (
+            {pill.visible ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 bg-white"
+                style={{
+                  width: `${pill.width}px`,
+                  height: `${pill.height}px`,
+                  transform: `translate3d(${pill.x}px, ${pill.y}px, 0)`,
+                  transition: pill.ready
+                    ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+                    : "none",
+                }}
+              />
+            ) : null}
             <button
-              key={s}
               type="button"
-              onClick={() => setStatusFilter(s)}
-              className={`px-2.5 py-1 font-mono text-[11px] transition-colors ${
-                statusFilter === s
-                  ? "bg-white font-medium text-black"
-                  : "bg-[#0A0A0A] text-[#A1A1A1] hover:bg-[#141414] hover:text-white"
+              data-glide-key="ALL"
+              onClick={() => setStatusFilter("")}
+              className={`relative z-10 whitespace-nowrap px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                statusFilter === ""
+                  ? "font-medium text-black"
+                  : "text-[#A1A1A1] hover:text-white"
               }`}
             >
-              {s}
+              ALL
             </button>
-          ))}
+            {PATCH_STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                data-glide-key={s}
+                onClick={() => setStatusFilter(s)}
+                className={`relative z-10 whitespace-nowrap px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  statusFilter === s
+                    ? "font-medium text-black"
+                    : "text-[#A1A1A1] hover:text-white"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -176,12 +210,32 @@ export function SchemaPatchesPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#171717]">
-              {loading && items.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center font-mono text-[12px] text-[#666666]">
-                    Loading schema patches…
-                  </td>
-                </tr>
+              {initialLoading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <tr key={i}>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-24" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-32" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-5 w-36" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-4 w-28" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-4 w-14" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-8" />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Skeleton className="ml-auto h-3.5 w-14" />
+                    </td>
+                  </tr>
+                ))
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-[13px] text-[#666666]">
@@ -193,7 +247,7 @@ export function SchemaPatchesPage({
                   <tr
                     key={patch.id}
                     onClick={() => onNavigate(`#/patches/${patch.id}`)}
-                    className="cursor-pointer transition-colors hover:bg-[#111111]"
+                    className="hg-fade-in cursor-pointer transition-colors hover:bg-[#111111]"
                   >
                     <td className="px-4 py-2.5 font-mono text-[12px] text-white">
                       {truncateId(patch.id)}
@@ -202,22 +256,22 @@ export function SchemaPatchesPage({
                       {endpointNameById.get(patch.endpoint_id) ?? truncateId(patch.endpoint_id)}
                     </td>
                     <td className="px-4 py-2.5">
-                      <button
+                      <ActionButton
                         type="button"
+                        variant="subtle"
+                        state={copyStates[patch.id] ?? "idle"}
+                        successLabel="Copied"
+                        errorLabel="Failed"
                         onClick={(e) => {
                           e.stopPropagation();
                           void handleCopyFingerprint(patch.id, patch.schema_fingerprint);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#262626] bg-black px-2 py-0.5 font-mono text-[11px] text-[#D4D4D4] hover:border-[#404040] hover:text-white"
+                        className="min-w-[144px] rounded-[4px] px-2 py-0.5 font-mono text-[11px]"
                         title={patch.schema_fingerprint}
                       >
                         {truncateId(patch.schema_fingerprint, 10, 6)}
-                        {copiedId === patch.id ? (
-                          <Check className="h-3 w-3 text-white" />
-                        ) : (
-                          <Copy className="h-3 w-3 text-[#666666]" />
-                        )}
-                      </button>
+                        <Copy className="h-3 w-3 text-[#666666]" />
+                      </ActionButton>
                     </td>
                     <td className="px-4 py-2.5">
                       <PatchStatusBadge status={patch.status} />
@@ -281,12 +335,26 @@ function SchemaPatchDetailDrawer({
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [preview, setPreview] = useState<SchemaPatchPreviewResponse | null>(null);
   const [approveResult, setApproveResult] = useState<SchemaPatchApproveResponse | null>(null);
-  const [confirmRejectOpen, setConfirmRejectOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [approveState, setApproveState] = useState<ActionState>("idle");
+  const [previewState, setPreviewState] = useState<ActionState>("idle");
+  const [fpCopyState, setFpCopyState] = useState<ActionState>("idle");
+  const [rejecting, setRejecting] = useState(false);
   const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
-  const [fpCopied, setFpCopied] = useState(false);
+
+  const timersRef = useRef<number[]>([]);
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
+
+  function schedule(fn: () => void, ms = 1200) {
+    const id = window.setTimeout(fn, ms);
+    timersRef.current.push(id);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -314,46 +382,51 @@ function SchemaPatchDetailDrawer({
   useEffect(() => {
     setPreview(null);
     setApproveResult(null);
+    setApproveState("idle");
+    setPreviewState("idle");
     void load();
   }, [load, refreshToken]);
 
   async function handlePreview() {
     if (!patch || !selectedEventId) return;
-    setBusy(true);
+    setPreviewState("loading");
     setError(null);
     try {
       const data = await api.previewSchemaPatch(patch.id, { event_id: selectedEventId });
       setPreview(data);
+      setPreviewState("success");
     } catch (err) {
       const info = getErrorMessage(err);
       if (info.status !== 401) setError(info);
+      setPreviewState("error");
     } finally {
-      setBusy(false);
+      schedule(() => setPreviewState("idle"));
     }
   }
 
   async function handleApprove() {
     if (!patch) return;
-    setBusy(true);
+    setApproveState("loading");
     setError(null);
     setApproveResult(null);
     try {
       const result = await api.approveSchemaPatch(patch.id, { apply_quarantined: true });
       setApproveResult(result);
+      setApproveState("success");
       await load();
       onChanged();
     } catch (err) {
       const info = getErrorMessage(err);
       if (info.status !== 401) setError(info);
+      setApproveState("error");
     } finally {
-      setBusy(false);
+      schedule(() => setApproveState("idle"));
     }
   }
 
-  async function handleReject() {
+  async function handleRejectConfirmed() {
     if (!patch) return;
-    setConfirmRejectOpen(false);
-    setBusy(true);
+    setRejecting(true);
     setError(null);
     try {
       await api.rejectSchemaPatch(patch.id);
@@ -363,11 +436,12 @@ function SchemaPatchDetailDrawer({
       const info = getErrorMessage(err);
       if (info.status !== 401) setError(info);
     } finally {
-      setBusy(false);
+      setRejecting(false);
     }
   }
 
   const canReview = patch?.status === "PENDING_REVIEW";
+  const busy = approveState === "loading" || previewState === "loading" || rejecting;
 
   return (
     <Modal
@@ -383,7 +457,7 @@ function SchemaPatchDetailDrawer({
         ) : null}
 
         {approveResult ? (
-          <div className="space-y-2 border border-[#333333] border-l-2 border-l-white bg-[#111111] p-3.5 text-[13px] text-white">
+          <div className="hg-fade-in space-y-2 border border-[#333333] border-l-2 border-l-white bg-[#111111] p-3.5 text-[13px] text-white">
             <div>
               <span className="mr-2 rounded-[4px] bg-white px-1.5 py-px font-mono text-[10px] font-semibold uppercase tracking-wider text-black">
                 APPROVED
@@ -414,9 +488,17 @@ function SchemaPatchDetailDrawer({
         ) : null}
 
         {loading && !patch ? (
-          <p className="font-mono text-[12px] text-[#666666]">Loading patch details…</p>
+          <div className="space-y-4">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-28 w-full" />
+            <div className="grid gap-3 lg:grid-cols-2">
+              <Skeleton className="h-36 w-full" />
+              <Skeleton className="h-36 w-full" />
+            </div>
+          </div>
         ) : patch ? (
-          <>
+          <div className="hg-fade-in space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border border-[#1F1F1F] bg-[#050505] p-3.5">
               <div className="flex flex-wrap items-center gap-3">
                 <PatchStatusBadge status={patch.status} />
@@ -432,22 +514,27 @@ function SchemaPatchDetailDrawer({
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                <ActionButton
                   type="button"
+                  magnetic
+                  variant="primary"
+                  state={approveState}
+                  loadingLabel="Applying…"
+                  successLabel="Approved"
+                  errorLabel="Failed"
                   disabled={!canReview || busy}
                   onClick={handleApprove}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-white px-3 text-[12px] font-medium text-black transition-colors hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="h-7 min-w-[132px] px-3 text-[12px]"
                 >
                   Approve &amp; Apply
-                </button>
-                <button
-                  type="button"
+                </ActionButton>
+                <HoldToConfirmButton
+                  label={rejecting ? "Rejecting…" : "Hold to Reject"}
+                  holdingLabel="Keep holding…"
                   disabled={!canReview || busy}
-                  onClick={() => setConfirmRejectOpen(true)}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-[6px] border border-[#262626] bg-[#0A0A0A] px-3 text-[12px] text-[#EDEDED] transition-colors hover:border-[#404040] hover:bg-[#141414] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Reject
-                </button>
+                  onConfirm={handleRejectConfirmed}
+                  className="min-w-[122px]"
+                />
               </div>
             </div>
 
@@ -458,20 +545,22 @@ function SchemaPatchDetailDrawer({
               <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-[#EDEDED]">
                 {patch.schema_fingerprint}
               </code>
-              <button
+              <ActionButton
                 type="button"
+                variant="subtle"
+                state={fpCopyState}
+                successLabel="Copied"
+                errorLabel="Failed"
                 onClick={async () => {
                   const ok = await copyToClipboard(patch.schema_fingerprint);
-                  if (ok) {
-                    setFpCopied(true);
-                    window.setTimeout(() => setFpCopied(false), 1500);
-                  }
+                  setFpCopyState(ok ? "success" : "error");
+                  schedule(() => setFpCopyState("idle"));
                 }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-[#262626] bg-black px-2 py-0.5 font-mono text-[10px] text-[#A1A1A1] hover:border-[#404040] hover:text-white"
+                className="min-w-[68px] shrink-0 rounded-[4px] px-2 py-0.5 font-mono text-[10px]"
               >
-                {fpCopied ? <Check className="h-3 w-3 text-white" /> : <Copy className="h-3 w-3" />}
-                {fpCopied ? "Copied" : "Copy"}
-              </button>
+                <Copy className="h-3 w-3" />
+                Copy
+              </ActionButton>
             </div>
 
             {/* Numbered monospace operation pipeline */}
@@ -539,15 +628,20 @@ function SchemaPatchDetailDrawer({
                         </option>
                       ))}
                     </select>
-                    <button
+                    <ActionButton
                       type="button"
+                      variant="secondary"
+                      state={previewState}
+                      loadingLabel="Running…"
+                      successLabel="Ready"
+                      errorLabel="Failed"
                       disabled={busy || !selectedEventId}
                       onClick={handlePreview}
-                      className="inline-flex h-7 items-center gap-1 rounded-[6px] border border-[#333333] bg-[#141414] px-2.5 text-[11px] font-medium text-white hover:bg-[#1F1F1F] disabled:cursor-not-allowed disabled:opacity-40"
+                      className="h-7 min-w-[92px] px-2.5 text-[11px]"
                     >
                       <Eye className="h-3 w-3" />
                       Preview
-                    </button>
+                    </ActionButton>
                   </div>
                 ) : (
                   <button
@@ -566,7 +660,7 @@ function SchemaPatchDetailDrawer({
                   No quarantined events left to preview.
                 </p>
               ) : preview ? (
-                <div className="space-y-3 pt-1">
+                <div className="hg-fade-in space-y-3 pt-1">
                   <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
                     <span
                       className={`rounded-[4px] border px-2 py-0.5 font-semibold ${
@@ -614,40 +708,9 @@ function SchemaPatchDetailDrawer({
                 </div>
               ) : null}
             </div>
-          </>
+          </div>
         ) : null}
       </div>
-
-      {confirmRejectOpen ? (
-        <Modal
-          title="Reject Schema Patch?"
-          subtitle="Halts future automatic applications for this schema fingerprint."
-          onClose={() => setConfirmRejectOpen(false)}
-        >
-          <div className="space-y-4 text-[13px] text-[#A1A1A1]">
-            <p>
-              Existing <code className="text-white">QUARANTINED</code> events linked to this patch
-              will remain quarantined. This action cannot be undone.
-            </p>
-            <div className="flex justify-end gap-2 border-t border-[#1F1F1F] pt-4">
-              <button
-                type="button"
-                onClick={() => setConfirmRejectOpen(false)}
-                className="rounded-[6px] border border-[#262626] bg-[#0A0A0A] px-3 py-1.5 text-[12px] text-[#EDEDED] hover:border-[#333333] hover:bg-[#111111]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleReject}
-                className="rounded-[6px] bg-white px-3.5 py-1.5 text-[12px] font-medium text-black hover:bg-[#E5E5E5]"
-              >
-                Confirm Reject
-              </button>
-            </div>
-          </div>
-        </Modal>
-      ) : null}
     </Modal>
   );
 }

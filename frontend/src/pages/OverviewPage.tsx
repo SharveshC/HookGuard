@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { api, getErrorMessage } from "../lib/api";
+import { useVelocityTilt } from "../lib/motion";
 import type { EventStatus, HealthResponse, StatsResponse } from "../types/api";
 import { ErrorBanner } from "../components/ErrorBanner";
+import { Skeleton } from "../components/MotionPrimitives";
 
 interface OverviewPageProps {
   refreshToken: number;
@@ -18,6 +20,55 @@ const EVENT_STATUSES: Array<{ status: EventStatus; label: string }> = [
   { status: "DRIFT_DETECTED", label: "Drift Detected" },
   { status: "DLQ", label: "DLQ" },
 ];
+
+function KpiTiltCell({
+  label,
+  value,
+  meta,
+  loading,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  meta: string;
+  loading: boolean;
+  onClick: () => void;
+}) {
+  const tilt = useVelocityTilt<HTMLButtonElement>(1.5);
+
+  return (
+    <button
+      ref={tilt.ref}
+      type="button"
+      onClick={onClick}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      className="group relative flex flex-col justify-between bg-[#0A0A0A] p-4 text-left transition-colors hover:z-10 hover:bg-[#111111]"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+          {label}
+        </span>
+        <ArrowUpRight className="h-3 w-3 shrink-0 text-[#404040] transition-colors group-hover:text-white" />
+      </div>
+      <div className="mt-3 flex min-h-[24px] items-baseline justify-between gap-2">
+        {loading ? (
+          <>
+            <Skeleton className="h-6 w-10" />
+            <Skeleton className="h-3 w-12" />
+          </>
+        ) : (
+          <div className="hg-fade-in flex w-full items-baseline justify-between gap-2">
+            <span className="font-mono text-[24px] font-medium leading-none tracking-[-0.02em] text-white">
+              {value}
+            </span>
+            <span className="truncate font-mono text-[10px] text-[#666666]">{meta}</span>
+          </div>
+        )}
+      </div>
+    </button>
+  );
+}
 
 export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageProps) {
   const [stats, setStats] = useState<StatsResponse | null>(null);
@@ -42,6 +93,7 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
     void load();
   }, [load, refreshToken]);
 
+  const initialLoading = loading && !stats;
   const totalEvents = stats?.total_events ?? 0;
   const delivered = stats?.events_by_status.DELIVERED ?? 0;
   const dlq = stats?.events_by_status.DLQ ?? 0;
@@ -51,40 +103,37 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
   const kpis = [
     {
       label: "Active Endpoints",
-      value: loading && !stats ? "—" : String(stats?.active_endpoints ?? 0),
+      value: String(stats?.active_endpoints ?? 0),
       meta: stats ? `/ ${stats.total_endpoints} total` : "",
       hash: "#/endpoints",
     },
     {
       label: "Total Events",
-      value: loading && !stats ? "—" : String(totalEvents),
+      value: String(totalEvents),
       meta: "all states",
       hash: "#/events",
     },
     {
       label: "Delivered",
-      value: loading && !stats ? "—" : String(delivered),
-      meta:
-        totalEvents > 0
-          ? `${Math.round((delivered / totalEvents) * 100)}%`
-          : "0%",
+      value: String(delivered),
+      meta: totalEvents > 0 ? `${Math.round((delivered / totalEvents) * 100)}%` : "0%",
       hash: "#/events?status=DELIVERED",
     },
     {
       label: "DLQ",
-      value: loading && !stats ? "—" : String(dlq),
+      value: String(dlq),
       meta: dlq > 0 ? "action req" : "clear",
       hash: "#/events?status=DLQ",
     },
     {
       label: "Quarantined",
-      value: loading && !stats ? "—" : String(quarantined),
+      value: String(quarantined),
       meta: quarantined > 0 ? "awaiting patch" : "clear",
       hash: "#/events?status=QUARANTINED",
     },
     {
       label: "Pending Patches",
-      value: loading && !stats ? "—" : String(pendingPatches),
+      value: String(pendingPatches),
       meta: pendingPatches > 0 ? "needs review" : "clear",
       hash: "#/patches?status=PENDING_REVIEW",
     },
@@ -123,28 +172,17 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
         <ErrorBanner status={error.status} message={error.message} onDismiss={() => setError(null)} />
       ) : null}
 
-      {/* Single collapsed hairline KPI grid */}
+      {/* Single collapsed hairline KPI grid with subtle ±1.5° velocity tilt */}
       <section className="grid grid-cols-2 gap-px border border-[#1F1F1F] bg-[#1F1F1F] sm:grid-cols-3 lg:grid-cols-6">
         {kpis.map((item) => (
-          <button
+          <KpiTiltCell
             key={item.label}
-            type="button"
+            label={item.label}
+            value={item.value}
+            meta={item.meta}
+            loading={initialLoading}
             onClick={() => onNavigate(item.hash)}
-            className="group flex flex-col justify-between bg-[#0A0A0A] p-4 text-left transition-colors hover:bg-[#111111]"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]">
-                {item.label}
-              </span>
-              <ArrowUpRight className="h-3 w-3 shrink-0 text-[#404040] transition-colors group-hover:text-white" />
-            </div>
-            <div className="mt-3 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[24px] font-medium leading-none tracking-[-0.02em] text-white">
-                {item.value}
-              </span>
-              <span className="truncate font-mono text-[10px] text-[#666666]">{item.meta}</span>
-            </div>
-          </button>
+          />
         ))}
       </section>
 
@@ -155,42 +193,58 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
             <h2 className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]">
               Event Distribution
             </h2>
-            <span className="font-mono text-[11px] text-[#666666]">{totalEvents} total</span>
+            <span className="font-mono text-[11px] text-[#666666]">
+              {initialLoading ? "—" : `${totalEvents} total`}
+            </span>
           </div>
-          <div className="space-y-3">
-            {EVENT_STATUSES.map(({ status, label }) => {
-              const count = stats?.events_by_status[status] ?? 0;
-              const pct = totalEvents > 0 ? Math.round((count / totalEvents) * 100) : 0;
-              const widthPct = count > 0 ? Math.max(pct, 2) : 0;
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => onNavigate(`#/events?status=${status}`)}
-                  className="group block w-full text-left"
-                >
-                  <div className="mb-1 flex items-center justify-between text-[12px]">
-                    <span className="flex items-center gap-2 text-[#A1A1A1] transition-colors group-hover:text-white">
-                      <span>{label}</span>
-                      <span className="font-mono text-[10px] text-[#666666]">{status}</span>
-                    </span>
-                    <span className="font-mono text-[12px] text-white">
-                      {count}{" "}
-                      <span className="inline-block w-9 text-right text-[10px] text-[#666666]">
-                        {pct}%
+          {initialLoading ? (
+            <div className="space-y-3.5">
+              {EVENT_STATUSES.map(({ status }) => (
+                <div key={status} className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-3 w-32" />
+                    <Skeleton className="h-3 w-12" />
+                  </div>
+                  <Skeleton className="h-1.5 w-full rounded-none" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="hg-fade-in space-y-3">
+              {EVENT_STATUSES.map(({ status, label }) => {
+                const count = stats?.events_by_status[status] ?? 0;
+                const pct = totalEvents > 0 ? Math.round((count / totalEvents) * 100) : 0;
+                const widthPct = count > 0 ? Math.max(pct, 2) : 0;
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => onNavigate(`#/events?status=${status}`)}
+                    className="group block w-full text-left"
+                  >
+                    <div className="mb-1 flex items-center justify-between text-[12px]">
+                      <span className="flex items-center gap-2 text-[#A1A1A1] transition-colors group-hover:text-white">
+                        <span>{label}</span>
+                        <span className="font-mono text-[10px] text-[#666666]">{status}</span>
                       </span>
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden bg-[#141414]">
-                    <div
-                      className="h-full bg-white transition-all"
-                      style={{ width: `${widthPct}%` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                      <span className="font-mono text-[12px] text-white">
+                        {count}{" "}
+                        <span className="inline-block w-9 text-right text-[10px] text-[#666666]">
+                          {pct}%
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden bg-[#141414]">
+                      <div
+                        className="h-full bg-white transition-all duration-300"
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col bg-[#0A0A0A]">
@@ -242,11 +296,7 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
             </h2>
             <div className="divide-y divide-[#171717] border border-[#1F1F1F] bg-black">
               {[
-                {
-                  label: "Inspect DLQ events",
-                  count: dlq,
-                  hash: "#/events?status=DLQ",
-                },
+                { label: "Inspect DLQ events", count: dlq, hash: "#/events?status=DLQ" },
                 {
                   label: "Review pending schema patches",
                   count: pendingPatches,
@@ -271,7 +321,7 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
                 >
                   <span>{row.label}</span>
                   <span className="inline-flex items-center gap-2 font-mono text-[11px] text-[#A1A1A1] group-hover:text-white">
-                    <span>{row.count}</span>
+                    <span>{initialLoading ? "—" : row.count}</span>
                     <ArrowUpRight className="h-3.5 w-3.5 text-[#525252] group-hover:text-white" />
                   </span>
                 </button>

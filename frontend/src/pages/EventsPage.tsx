@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, RotateCcw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, ExternalLink, RotateCcw } from "lucide-react";
 import { api, getErrorMessage } from "../lib/api";
 import { formatDateTime, formatRelativeTime, prettyJson, truncateId } from "../lib/format";
+import { useGlidingIndicator } from "../lib/motion";
 import type {
   EndpointResponse,
   EventDetailResponse,
@@ -11,6 +12,12 @@ import type {
 import { ErrorBanner } from "../components/ErrorBanner";
 import { JsonBlock } from "../components/JsonBlock";
 import { Modal } from "../components/Modal";
+import {
+  ActionButton,
+  ExpandableSearch,
+  Skeleton,
+  type ActionState,
+} from "../components/MotionPrimitives";
 import { EventStatusBadge } from "../components/StatusBadge";
 
 interface EventsPageProps {
@@ -90,6 +97,10 @@ export function EventsPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
 
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const activeTabKey = statusFilter || "ALL";
+  const pill = useGlidingIndicator(tabsRef, activeTabKey);
+
   useEffect(() => {
     setStatusFilter(initialStatus);
     setOffset(0);
@@ -149,6 +160,8 @@ export function EventsPage({
     );
   }, [items, searchQuery, endpointNameById]);
 
+  const initialLoading = loading && items.length === 0;
+
   return (
     <div className="space-y-5">
       <div className="border-b border-[#1F1F1F] pb-4">
@@ -158,54 +171,70 @@ export function EventsPage({
         </p>
       </div>
 
-      {/* Inline filter bar: status tabs + search + endpoint select */}
+      {/* Inline filter bar: gliding status tabs + expandable search + endpoint select */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-px border border-[#1F1F1F] bg-[#1F1F1F] p-px w-fit max-w-full">
-          <button
-            type="button"
-            onClick={() => {
-              setStatusFilter("");
-              setOffset(0);
-            }}
-            className={`px-2.5 py-1 font-mono text-[11px] transition-colors ${
-              statusFilter === ""
-                ? "bg-white font-medium text-black"
-                : "bg-[#0A0A0A] text-[#A1A1A1] hover:bg-[#141414] hover:text-white"
-            }`}
+        <div className="overflow-x-auto">
+          <div
+            ref={tabsRef}
+            className="relative inline-flex items-center border border-[#1F1F1F] bg-[#0A0A0A] p-0.5"
           >
-            ALL
-          </button>
-          {ALL_STATUSES.map((s) => (
+            {pill.visible ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 bg-white"
+                style={{
+                  width: `${pill.width}px`,
+                  height: `${pill.height}px`,
+                  transform: `translate3d(${pill.x}px, ${pill.y}px, 0)`,
+                  transition: pill.ready
+                    ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+                    : "none",
+                }}
+              />
+            ) : null}
             <button
-              key={s}
               type="button"
+              data-glide-key="ALL"
               onClick={() => {
-                setStatusFilter(s);
+                setStatusFilter("");
                 setOffset(0);
               }}
-              className={`px-2.5 py-1 font-mono text-[11px] transition-colors ${
-                statusFilter === s
-                  ? "bg-white font-medium text-black"
-                  : "bg-[#0A0A0A] text-[#A1A1A1] hover:bg-[#141414] hover:text-white"
+              className={`relative z-10 whitespace-nowrap px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                statusFilter === ""
+                  ? "font-medium text-black"
+                  : "text-[#A1A1A1] hover:text-white"
               }`}
             >
-              {s}
+              ALL
             </button>
-          ))}
+            {ALL_STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                data-glide-key={s}
+                onClick={() => {
+                  setStatusFilter(s);
+                  setOffset(0);
+                }}
+                className={`relative z-10 whitespace-nowrap px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                  statusFilter === s
+                    ? "font-medium text-black"
+                    : "text-[#A1A1A1] hover:text-white"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[220px] flex-1 max-w-xs">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#666666]" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter current page by ID or key…"
-              aria-label="Filter events by ID or idempotency key"
-              className="h-8 w-full rounded-[6px] border border-[#262626] bg-[#0A0A0A] pl-8 pr-3 font-mono text-[12px] text-white placeholder-[#525252] focus:border-[#525252]"
-            />
-          </div>
+          <ExpandableSearch
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Filter page by ID or key…"
+            ariaLabel="Search events"
+          />
 
           <select
             aria-label="Filter by endpoint"
@@ -245,12 +274,32 @@ export function EventsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#171717]">
-              {loading && items.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center font-mono text-[12px] text-[#666666]">
-                    Loading events…
-                  </td>
-                </tr>
+              {initialLoading ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i}>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-24" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-32" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-36" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-4 w-24" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-6" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-20" />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Skeleton className="ml-auto h-3.5 w-14" />
+                    </td>
+                  </tr>
+                ))
               ) : visibleItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-[13px] text-[#666666]">
@@ -262,7 +311,7 @@ export function EventsPage({
                   <tr
                     key={ev.id}
                     onClick={() => onNavigate(`#/events/${ev.id}`)}
-                    className="cursor-pointer transition-colors hover:bg-[#111111]"
+                    className="hg-fade-in cursor-pointer transition-colors hover:bg-[#111111]"
                   >
                     <td className="px-4 py-2.5 font-mono text-[12px] text-white">
                       {truncateId(ev.id)}
@@ -376,9 +425,16 @@ function EventDetailDrawer({
 }) {
   const [detail, setDetail] = useState<EventDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [replaying, setReplaying] = useState(false);
+  const [replayState, setReplayState] = useState<ActionState>("idle");
   const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
   const [replayMessage, setReplayMessage] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -396,23 +452,27 @@ function EventDetailDrawer({
 
   useEffect(() => {
     setReplayMessage(null);
+    setReplayState("idle");
     void load();
   }, [load, refreshToken]);
 
   async function handleReplay() {
-    setReplaying(true);
+    setReplayState("loading");
     setError(null);
     setReplayMessage(null);
     try {
       const resp = await api.replayEvent(eventId);
+      setReplayState("success");
       setReplayMessage(resp.message);
       await load();
       onReplayed();
     } catch (err) {
       const info = getErrorMessage(err);
       if (info.status !== 401) setError(info);
+      setReplayState("error");
     } finally {
-      setReplaying(false);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setReplayState("idle"), 1200);
     }
   }
 
@@ -421,7 +481,10 @@ function EventDetailDrawer({
     [detail],
   );
   const patchedLines = useMemo(
-    () => (detail?.patched_payload !== null && detail ? prettyJson(detail.patched_payload).split("\n") : []),
+    () =>
+      detail?.patched_payload !== null && detail
+        ? prettyJson(detail.patched_payload).split("\n")
+        : [],
     [detail],
   );
   const rawSet = useMemo(() => new Set(rawLines.map((l) => l.trim())), [rawLines]);
@@ -442,7 +505,7 @@ function EventDetailDrawer({
         ) : null}
 
         {replayMessage ? (
-          <div className="border border-[#333333] border-l-2 border-l-white bg-[#111111] px-3.5 py-2 text-[12px] text-white">
+          <div className="hg-fade-in border border-[#333333] border-l-2 border-l-white bg-[#111111] px-3.5 py-2 text-[12px] text-white">
             <span className="mr-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#A1A1A1]">
               QUEUED
             </span>
@@ -451,9 +514,17 @@ function EventDetailDrawer({
         ) : null}
 
         {loading && !detail ? (
-          <p className="font-mono text-[12px] text-[#666666]">Loading event details…</p>
+          <div className="space-y-4">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-36 w-full" />
+            <div className="grid gap-3 lg:grid-cols-2">
+              <Skeleton className="h-48 w-full" />
+              <Skeleton className="h-48 w-full" />
+            </div>
+            <Skeleton className="h-28 w-full" />
+          </div>
         ) : detail ? (
-          <>
+          <div className="hg-fade-in space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border border-[#1F1F1F] bg-[#050505] p-3.5">
               <div className="flex flex-wrap items-center gap-3">
                 <EventStatusBadge status={detail.status} />
@@ -469,15 +540,20 @@ function EventDetailDrawer({
                 ) : null}
               </div>
 
-              <button
+              <ActionButton
                 type="button"
+                magnetic
+                variant="primary"
+                state={replayState}
+                loadingLabel="Replaying…"
+                successLabel="Re-queued"
+                errorLabel="Blocked"
                 onClick={handleReplay}
-                disabled={replaying}
-                className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-white px-3 text-[12px] font-medium text-black transition-colors hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:opacity-40"
+                className="h-7 min-w-[122px] px-3 text-[12px]"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                {replaying ? "Replaying…" : "Replay Event"}
-              </button>
+                Replay Event
+              </ActionButton>
             </div>
 
             {/* Structured metadata rows */}
@@ -589,7 +665,7 @@ function EventDetailDrawer({
                   No outbound delivery attempts recorded yet.
                 </div>
               ) : (
-                <ol className="relative ml-2 border-l border-[#262626] pl-5 space-y-3">
+                <ol className="relative ml-2 space-y-3 border-l border-[#262626] pl-5">
                   {detail.delivery_attempts.map((a) => {
                     const isSuccess = a.status_code !== null && a.status_code >= 200 && a.status_code < 300;
                     return (
@@ -640,7 +716,7 @@ function EventDetailDrawer({
                 </ol>
               )}
             </div>
-          </>
+          </div>
         ) : null}
       </div>
     </Modal>

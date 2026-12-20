@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, Edit3, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Copy, Edit3, Plus } from "lucide-react";
 import { api, getErrorMessage } from "../lib/api";
 import {
   copyToClipboard,
@@ -7,6 +7,7 @@ import {
   parseJsonObject,
   prettyJson,
 } from "../lib/format";
+import { useVelocityTilt, useWatchedEndpoints } from "../lib/motion";
 import type {
   DriftMode,
   EndpointCreate,
@@ -16,6 +17,14 @@ import type {
 } from "../types/api";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { Modal } from "../components/Modal";
+import {
+  ActionButton,
+  ExpandableSearch,
+  LiquidHeartButton,
+  Skeleton,
+  SquashSwitch,
+  type ActionState,
+} from "../components/MotionPrimitives";
 import { ActiveBadge, DriftModeBadge } from "../components/StatusBadge";
 
 interface EndpointsPageProps {
@@ -32,15 +41,89 @@ const DEFAULT_SCHEMA_TEXT = `{
   }
 }`;
 
+function SecretRevealCard({
+  createdSecret,
+  onDismiss,
+}: {
+  createdSecret: EndpointCreatedResponse;
+  onDismiss: () => void;
+}) {
+  const tilt = useVelocityTilt<HTMLDivElement>(1.5);
+  const [copyState, setCopyState] = useState<ActionState>("idle");
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    const ok = await copyToClipboard(createdSecret.signing_secret);
+    setCopyState(ok ? "success" : "error");
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setCopyState("idle"), 1200);
+  }
+
+  return (
+    <div
+      ref={tilt.ref}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      className="hg-fade-in border border-[#333333] border-l-2 border-l-white bg-[#0A0A0A] p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] font-medium text-white">
+          <span className="mr-2 rounded-[4px] bg-white px-1.5 py-px font-mono text-[10px] font-semibold uppercase tracking-wider text-black">
+            ONCE
+          </span>
+          Endpoint <span className="font-mono">{createdSecret.name}</span> created — store this
+          signing secret now. It cannot be retrieved later.
+        </p>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="font-mono text-[11px] text-[#A1A1A1] underline underline-offset-2 hover:text-white"
+        >
+          Dismiss
+        </button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[4px] border border-[#1F1F1F] bg-[#050505] px-3 py-2">
+        <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-white">
+          {createdSecret.signing_secret}
+        </code>
+        <ActionButton
+          type="button"
+          variant="primary"
+          state={copyState}
+          successLabel="Copied"
+          errorLabel="Failed"
+          onClick={handleCopy}
+          className="h-7 min-w-[104px] rounded-[4px] px-2.5 text-[11px]"
+        >
+          <Copy className="h-3 w-3" />
+          Copy Secret
+        </ActionButton>
+      </div>
+      <p className="mt-2 font-mono text-[11px] text-[#666666]">
+        POST /ingest/{createdSecret.id}
+      </p>
+    </div>
+  );
+}
+
 export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPageProps) {
   const [endpoints, setEndpoints] = useState<EndpointResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [createOriginRect, setCreateOriginRect] = useState<DOMRect | null>(null);
   const [createdSecret, setCreatedSecret] = useState<EndpointCreatedResponse | null>(null);
-  const [secretCopied, setSecretCopied] = useState(false);
   const [editing, setEditing] = useState<EndpointResponse | null>(null);
+
+  const { isWatched, toggleWatched } = useWatchedEndpoints();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,14 +143,25 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
     void load();
   }, [load, refreshToken]);
 
-  async function handleCopySecret() {
-    if (!createdSecret) return;
-    const ok = await copyToClipboard(createdSecret.signing_secret);
-    if (ok) {
-      setSecretCopied(true);
-      window.setTimeout(() => setSecretCopied(false), 1800);
-    }
-  }
+  const visibleEndpoints = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? endpoints.filter(
+          (ep) =>
+            ep.name.toLowerCase().includes(q) ||
+            ep.target_url.toLowerCase().includes(q) ||
+            ep.id.toLowerCase().includes(q),
+        )
+      : endpoints;
+
+    return [...filtered].sort((a, b) => {
+      const wa = isWatched(a.id) ? 0 : 1;
+      const wb = isWatched(b.id) ? 0 : 1;
+      return wa - wb;
+    });
+  }, [endpoints, searchQuery, isWatched]);
+
+  const initialLoading = loading && endpoints.length === 0;
 
   return (
     <div className="space-y-5">
@@ -76,17 +170,30 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
           <h1 className="text-[22px] font-medium tracking-[-0.025em] text-white">Endpoints</h1>
           <p className="mt-1 text-[13px] text-[#A1A1A1]">
             Downstream destinations, drift handling mode, and expected JSON schema contracts.
-            Signing secrets are shown once on creation.
+            Pinned endpoints stay sorted at the top locally.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-white px-3 text-[12px] font-medium text-black transition-colors hover:bg-[#E5E5E5]"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          New Endpoint
-        </button>
+        <div className="flex items-center gap-2">
+          <ExpandableSearch
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Filter name, URL, or ID…"
+            ariaLabel="Search endpoints"
+          />
+          <ActionButton
+            type="button"
+            magnetic
+            variant="primary"
+            onClick={(e) => {
+              setCreateOriginRect(e.currentTarget.getBoundingClientRect());
+              setCreateOpen(true);
+            }}
+            className="h-8 px-3 text-[12px]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New Endpoint
+          </ActionButton>
+        </div>
       </div>
 
       {error ? (
@@ -94,47 +201,18 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
       ) : null}
 
       {createdSecret ? (
-        <div className="border border-[#333333] border-l-2 border-l-white bg-[#0A0A0A] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] font-medium text-white">
-              <span className="mr-2 rounded-[4px] bg-white px-1.5 py-px font-mono text-[10px] font-semibold uppercase tracking-wider text-black">
-                ONCE
-              </span>
-              Endpoint <span className="font-mono">{createdSecret.name}</span> created — store this
-              signing secret now. It cannot be retrieved later.
-            </p>
-            <button
-              type="button"
-              onClick={() => setCreatedSecret(null)}
-              className="font-mono text-[11px] text-[#A1A1A1] underline underline-offset-2 hover:text-white"
-            >
-              Dismiss
-            </button>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-[4px] border border-[#1F1F1F] bg-[#050505] px-3 py-2">
-            <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-white">
-              {createdSecret.signing_secret}
-            </code>
-            <button
-              type="button"
-              onClick={handleCopySecret}
-              className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-white px-2.5 py-1 text-[11px] font-medium text-black hover:bg-[#E5E5E5]"
-            >
-              {secretCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-              {secretCopied ? "Copied" : "Copy Secret"}
-            </button>
-          </div>
-          <p className="mt-2 font-mono text-[11px] text-[#666666]">
-            POST /ingest/{createdSecret.id}
-          </p>
-        </div>
+        <SecretRevealCard
+          createdSecret={createdSecret}
+          onDismiss={() => setCreatedSecret(null)}
+        />
       ) : null}
 
       <div className="overflow-hidden border border-[#1F1F1F] bg-[#0A0A0A]">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[800px] border-collapse text-left text-[13px]">
+          <table className="w-full min-w-[840px] border-collapse text-left text-[13px]">
             <thead className="border-b border-[#1F1F1F] bg-[#050505] text-[10px] uppercase tracking-[0.06em] text-[#666666]">
               <tr>
+                <th className="w-10 px-3 py-2.5 text-center font-medium">Pin</th>
                 <th className="px-4 py-2.5 font-medium">Name / ID</th>
                 <th className="px-4 py-2.5 font-medium">Target URL</th>
                 <th className="px-4 py-2.5 font-medium">Drift Mode</th>
@@ -146,23 +224,58 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
               </tr>
             </thead>
             <tbody className="divide-y divide-[#171717]">
-              {loading && endpoints.length === 0 ? (
+              {initialLoading ? (
+                Array.from({ length: 4 }).map((_, i) => (
+                  <tr key={i}>
+                    <td className="px-3 py-3 text-center">
+                      <Skeleton className="mx-auto h-4 w-4" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-36" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-48" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-4 w-20" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-12" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-4 w-16" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-14" />
+                    </td>
+                    <td className="px-4 py-3">
+                      <Skeleton className="h-3.5 w-28" />
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Skeleton className="ml-auto h-6 w-14" />
+                    </td>
+                  </tr>
+                ))
+              ) : visibleEndpoints.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center font-mono text-[12px] text-[#666666]">
-                    Loading endpoints…
-                  </td>
-                </tr>
-              ) : endpoints.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-[13px] text-[#666666]">
-                    No endpoints registered yet. Create one to start ingesting webhooks.
+                  <td colSpan={9} className="px-4 py-10 text-center text-[13px] text-[#666666]">
+                    {searchQuery.trim()
+                      ? "No endpoints match your search."
+                      : "No endpoints registered yet. Create one to start ingesting webhooks."}
                   </td>
                 </tr>
               ) : (
-                endpoints.map((ep) => {
+                visibleEndpoints.map((ep) => {
                   const hasSchema = Object.keys(ep.expected_schema ?? {}).length > 0;
+                  const pinned = isWatched(ep.id);
                   return (
-                    <tr key={ep.id} className="transition-colors hover:bg-[#111111]">
+                    <tr
+                      key={ep.id}
+                      className="hg-fade-in transition-colors hover:bg-[#111111]"
+                    >
+                      <td className="px-3 py-2.5 text-center">
+                        <LiquidHeartButton active={pinned} onToggle={() => toggleWatched(ep.id)} />
+                      </td>
                       <td className="px-4 py-2.5">
                         <div className="font-medium text-white">
                           {ep.name}{" "}
@@ -219,11 +332,11 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
 
       {createOpen ? (
         <CreateEndpointModal
+          originRect={createOriginRect}
           onClose={() => setCreateOpen(false)}
           onCreated={(created) => {
             setCreateOpen(false);
             setCreatedSecret(created);
-            setSecretCopied(false);
             void load();
             onEndpointsChanged();
           }}
@@ -253,9 +366,11 @@ const LABEL_CLASS =
   "mb-1.5 block text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]";
 
 function CreateEndpointModal({
+  originRect,
   onClose,
   onCreated,
 }: {
+  originRect: DOMRect | null;
   onClose: () => void;
   onCreated: (created: EndpointCreatedResponse) => void;
 }) {
@@ -266,8 +381,20 @@ function CreateEndpointModal({
   const [idempotencyTtl, setIdempotencyTtl] = useState("86400");
   const [signingSecret, setSigningSecret] = useState("");
   const [schemaText, setSchemaText] = useState(DEFAULT_SCHEMA_TEXT);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitState, setSubmitState] = useState<ActionState>("idle");
   const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  function resetStateLater() {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setSubmitState("idle"), 1200);
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -276,6 +403,8 @@ function CreateEndpointModal({
     const parsedSchema = parseJsonObject(schemaText);
     if (!parsedSchema.ok) {
       setError({ status: null, message: `Invalid expected_schema JSON: ${parsedSchema.error}` });
+      setSubmitState("error");
+      resetStateLater();
       return;
     }
 
@@ -283,6 +412,8 @@ function CreateEndpointModal({
     const ttl = Number(idempotencyTtl);
     if (!Number.isInteger(rps) || rps < 1 || rps > 10000) {
       setError({ status: null, message: "rate_limit_rps must be an integer between 1 and 10000." });
+      setSubmitState("error");
+      resetStateLater();
       return;
     }
     if (!Number.isInteger(ttl) || ttl < 1 || ttl > 604800) {
@@ -290,6 +421,8 @@ function CreateEndpointModal({
         status: null,
         message: "idempotency_ttl_seconds must be an integer between 1 and 604800.",
       });
+      setSubmitState("error");
+      resetStateLater();
       return;
     }
 
@@ -305,15 +438,16 @@ function CreateEndpointModal({
       payload.signing_secret = signingSecret.trim();
     }
 
-    setSubmitting(true);
+    setSubmitState("loading");
     try {
       const created = await api.createEndpoint(payload);
+      setSubmitState("success");
       onCreated(created);
     } catch (err) {
       const info = getErrorMessage(err);
       if (info.status !== 401) setError(info);
-    } finally {
-      setSubmitting(false);
+      setSubmitState("error");
+      resetStateLater();
     }
   }
 
@@ -321,6 +455,7 @@ function CreateEndpointModal({
     <Modal
       title="Create Endpoint"
       subtitle="Leave signing_secret blank to auto-generate a 256-bit CSPRNG secret."
+      originRect={originRect}
       onClose={onClose}
       wide
     >
@@ -426,13 +561,17 @@ function CreateEndpointModal({
           >
             Cancel
           </button>
-          <button
+          <ActionButton
             type="submit"
-            disabled={submitting}
-            className="rounded-[6px] bg-white px-3.5 py-1.5 text-[12px] font-medium text-black hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:opacity-40"
+            variant="primary"
+            state={submitState}
+            loadingLabel="Creating…"
+            successLabel="Created"
+            errorLabel="Failed"
+            className="h-8 min-w-[132px] px-3.5 text-[12px]"
           >
-            {submitting ? "Creating…" : "Create Endpoint"}
-          </button>
+            Create Endpoint
+          </ActionButton>
         </div>
       </form>
     </Modal>
@@ -456,8 +595,20 @@ function EditEndpointDrawer({
   const [idempotencyTtl, setIdempotencyTtl] = useState(String(endpoint.idempotency_ttl_seconds));
   const [isActive, setIsActive] = useState(endpoint.is_active);
   const [schemaText, setSchemaText] = useState(initialSchema);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitState, setSubmitState] = useState<ActionState>("idle");
   const [error, setError] = useState<{ status: number | null; message: string } | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  function resetStateLater() {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setSubmitState("idle"), 1200);
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -466,6 +617,8 @@ function EditEndpointDrawer({
     const parsedSchema = parseJsonObject(schemaText);
     if (!parsedSchema.ok) {
       setError({ status: null, message: `Invalid expected_schema JSON: ${parsedSchema.error}` });
+      setSubmitState("error");
+      resetStateLater();
       return;
     }
 
@@ -481,6 +634,8 @@ function EditEndpointDrawer({
     const rps = Number(rateLimitRps);
     if (!Number.isInteger(rps) || rps < 1 || rps > 10000) {
       setError({ status: null, message: "rate_limit_rps must be an integer between 1 and 10000." });
+      setSubmitState("error");
+      resetStateLater();
       return;
     }
     if (rps !== endpoint.rate_limit_rps) diff.rate_limit_rps = rps;
@@ -491,6 +646,8 @@ function EditEndpointDrawer({
         status: null,
         message: "idempotency_ttl_seconds must be an integer between 1 and 604800.",
       });
+      setSubmitState("error");
+      resetStateLater();
       return;
     }
     if (ttl !== endpoint.idempotency_ttl_seconds) diff.idempotency_ttl_seconds = ttl;
@@ -504,15 +661,16 @@ function EditEndpointDrawer({
       return;
     }
 
-    setSubmitting(true);
+    setSubmitState("loading");
     try {
       await api.updateEndpoint(endpoint.id, diff);
+      setSubmitState("success");
       onSaved();
     } catch (err) {
       const info = getErrorMessage(err);
       if (info.status !== 401) setError(info);
-    } finally {
-      setSubmitting(false);
+      setSubmitState("error");
+      resetStateLater();
     }
   }
 
@@ -568,15 +726,17 @@ function EditEndpointDrawer({
             </select>
           </label>
 
-          <label className="flex cursor-pointer items-center gap-2.5 self-end rounded-[6px] border border-[#262626] bg-black px-3 py-2 text-[12px] text-[#EDEDED]">
-            <input
-              type="checkbox"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className="h-3.5 w-3.5"
-            />
-            Endpoint Active
-          </label>
+          <div className="flex flex-col justify-end">
+            <span className={LABEL_CLASS}>Status</span>
+            <div className="flex h-[38px] items-center">
+              <SquashSwitch
+                checked={isActive}
+                onChange={setIsActive}
+                label={isActive ? "Active" : "Inactive"}
+                ariaLabel="Toggle endpoint active state"
+              />
+            </div>
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -625,13 +785,17 @@ function EditEndpointDrawer({
           >
             Cancel
           </button>
-          <button
+          <ActionButton
             type="submit"
-            disabled={submitting}
-            className="rounded-[6px] bg-white px-3.5 py-1.5 text-[12px] font-medium text-black hover:bg-[#E5E5E5] disabled:cursor-not-allowed disabled:opacity-40"
+            variant="primary"
+            state={submitState}
+            loadingLabel="Saving…"
+            successLabel="Saved"
+            errorLabel="Failed"
+            className="h-8 min-w-[120px] px-3.5 text-[12px]"
           >
-            {submitting ? "Saving…" : "Save Changes"}
-          </button>
+            Save Changes
+          </ActionButton>
         </div>
       </form>
     </Modal>
