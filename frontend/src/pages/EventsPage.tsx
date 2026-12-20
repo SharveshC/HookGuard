@@ -171,9 +171,9 @@ export function EventsPage({
         </p>
       </div>
 
-      {/* Inline filter bar: gliding status tabs + expandable search + endpoint select */}
-      <div className="flex flex-col gap-3">
-        <div className="overflow-x-auto">
+      {/* Single-row toolbar: gliding status tabs left, search & endpoint select right */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-full overflow-x-auto">
           <div
             ref={tabsRef}
             className="relative inline-flex items-center border border-[#1F1F1F] bg-[#0A0A0A] p-0.5"
@@ -262,7 +262,7 @@ export function EventsPage({
       <div className="overflow-hidden border border-[#1F1F1F] bg-[#0A0A0A]">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] border-collapse text-left text-[13px]">
-            <thead className="border-b border-[#1F1F1F] bg-[#050505] text-[10px] uppercase tracking-[0.06em] text-[#666666]">
+            <thead className="border-b border-[#1F1F1F] bg-[#050505] text-[10px] uppercase tracking-[0.06em] text-[#8A8A8A]">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Event ID</th>
                 <th className="px-4 py-2.5 font-medium">Endpoint</th>
@@ -345,11 +345,11 @@ export function EventsPage({
                           <ExternalLink className="h-3 w-3 text-[#666666]" />
                         </button>
                       ) : (
-                        <span className="text-[#404040]">—</span>
+                        <span className="text-[#737373]">—</span>
                       )}
                     </td>
                     <td
-                      className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px] text-[#666666]"
+                      className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px] text-[#8A8A8A]"
                       title={ev.created_at}
                     >
                       {formatRelativeTime(ev.created_at)}
@@ -361,11 +361,13 @@ export function EventsPage({
           </table>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#1F1F1F] bg-[#050505] px-4 py-2 font-mono text-[11px] text-[#666666]">
+        <div className="flex items-center justify-between border-t border-[#1F1F1F] bg-[#050505] px-4 py-2 font-mono text-[11px] text-[#8A8A8A]">
           <span>
             {total === 0
-              ? "0 results"
-              : `Showing ${offset + 1}–${Math.min(offset + items.length, total)} of ${total}`}
+              ? "0 events"
+              : searchQuery.trim()
+                ? `${visibleItems.length} shown · ${total} total event${total === 1 ? "" : "s"}`
+                : `Showing ${offset + 1}–${Math.min(offset + items.length, total)} of ${total} event${total === 1 ? "" : "s"}`}
           </span>
           <div className="flex items-center gap-1.5">
             <button

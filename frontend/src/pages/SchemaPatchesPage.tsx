@@ -69,6 +69,7 @@ export function SchemaPatchesPage({
 }: SchemaPatchesPageProps) {
   const [endpoints, setEndpoints] = useState<EndpointResponse[]>([]);
   const [statusFilter, setStatusFilter] = useState<SchemaPatchStatus | "">(initialStatus);
+  const [endpointFilter, setEndpointFilter] = useState("");
   const [items, setItems] = useState<SchemaPatchSummaryResponse[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -98,6 +99,7 @@ export function SchemaPatchesPage({
     try {
       const data = await api.listSchemaPatches({
         status: statusFilter || undefined,
+        endpoint_id: endpointFilter || undefined,
         limit: 50,
         offset: 0,
       });
@@ -109,7 +111,7 @@ export function SchemaPatchesPage({
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, endpointFilter]);
 
   useEffect(() => {
     void load();
@@ -132,16 +134,16 @@ export function SchemaPatchesPage({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1F1F1F] pb-4">
-        <div>
-          <h1 className="text-[22px] font-medium tracking-[-0.025em] text-white">Schema Patches</h1>
-          <p className="mt-1 text-[13px] text-[#A1A1A1]">
-            Review deterministic drift proposals, preview transformations, approve &amp; apply, or hold to reject.
-          </p>
-        </div>
+      <div className="border-b border-[#1F1F1F] pb-4">
+        <h1 className="text-[22px] font-medium tracking-[-0.025em] text-white">Schema Patches</h1>
+        <p className="mt-1 text-[13px] text-[#A1A1A1]">
+          Review deterministic drift proposals, preview transformations, approve &amp; apply, or hold to reject.
+        </p>
+      </div>
 
-        {/* Segmented monochrome status tabs with gliding white pill */}
-        <div className="overflow-x-auto">
+      {/* Single-row toolbar: gliding status tabs left, endpoint filter right */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-full overflow-x-auto">
           <div
             ref={tabsRef}
             className="relative inline-flex items-center border border-[#1F1F1F] bg-[#0A0A0A] p-0.5"
@@ -189,6 +191,20 @@ export function SchemaPatchesPage({
             ))}
           </div>
         </div>
+
+        <select
+          aria-label="Filter patches by endpoint"
+          value={endpointFilter}
+          onChange={(e) => setEndpointFilter(e.target.value)}
+          className="h-8 rounded-[6px] border border-[#262626] bg-[#0A0A0A] px-2.5 font-mono text-[12px] text-[#EDEDED] focus:border-[#525252]"
+        >
+          <option value="">All endpoints</option>
+          {endpoints.map((ep) => (
+            <option key={ep.id} value={ep.id}>
+              {ep.name} ({ep.id.slice(0, 8)})
+            </option>
+          ))}
+        </select>
       </div>
 
       {error ? (
@@ -198,7 +214,7 @@ export function SchemaPatchesPage({
       <div className="overflow-hidden border border-[#1F1F1F] bg-[#0A0A0A]">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] border-collapse text-left text-[13px]">
-            <thead className="border-b border-[#1F1F1F] bg-[#050505] text-[10px] uppercase tracking-[0.06em] text-[#666666]">
+            <thead className="border-b border-[#1F1F1F] bg-[#050505] text-[10px] uppercase tracking-[0.06em] text-[#8A8A8A]">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Patch ID</th>
                 <th className="px-4 py-2.5 font-medium">Endpoint</th>
@@ -282,7 +298,7 @@ export function SchemaPatchesPage({
                           SAFE
                         </span>
                       ) : (
-                        <span className="rounded-[4px] border border-[#262626] bg-black px-1.5 py-0.5 text-[#666666]">
+                        <span className="rounded-[4px] border border-[#262626] bg-black px-1.5 py-0.5 text-[#8A8A8A]">
                           REVIEW
                         </span>
                       )}
@@ -290,7 +306,7 @@ export function SchemaPatchesPage({
                     <td className="px-4 py-2.5 font-mono text-[12px] text-white">
                       {patch.quarantined_event_count}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px] text-[#666666]">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px] text-[#8A8A8A]">
                       {formatRelativeTime(patch.updated_at)}
                     </td>
                   </tr>
@@ -299,7 +315,7 @@ export function SchemaPatchesPage({
             </tbody>
           </table>
         </div>
-        <div className="border-t border-[#1F1F1F] bg-[#050505] px-4 py-2 font-mono text-[11px] text-[#666666]">
+        <div className="border-t border-[#1F1F1F] bg-[#050505] px-4 py-2 font-mono text-[11px] text-[#8A8A8A]">
           {total} patch{total === 1 ? "" : "es"}
         </div>
       </div>

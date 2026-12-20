@@ -46,7 +46,7 @@ function KpiTiltCell({
       className="group relative flex flex-col justify-between bg-[#0A0A0A] p-4 text-left transition-colors hover:z-10 hover:bg-[#111111]"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A8A]">
           {label}
         </span>
         <ArrowUpRight className="h-3 w-3 shrink-0 text-[#404040] transition-colors group-hover:text-white" />
@@ -62,7 +62,7 @@ function KpiTiltCell({
             <span className="font-mono text-[24px] font-medium leading-none tracking-[-0.02em] text-white">
               {value}
             </span>
-            <span className="truncate font-mono text-[10px] text-[#666666]">{meta}</span>
+            <span className="truncate font-mono text-[10px] text-[#8A8A8A]">{meta}</span>
           </div>
         )}
       </div>
@@ -122,7 +122,7 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
     {
       label: "DLQ",
       value: String(dlq),
-      meta: dlq > 0 ? "action req" : "clear",
+      meta: dlq > 0 ? "needs action" : "clear",
       hash: "#/events?status=DLQ",
     },
     {
@@ -149,7 +149,7 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
           </p>
         </div>
         <div className="flex items-center gap-2 font-mono text-[11px]">
-          <span className="text-[#666666]">SYSTEM</span>
+          <span className="text-[#8A8A8A]">SYSTEM</span>
           {health === null ? (
             <span className="rounded-[4px] border border-[#262626] px-1.5 py-0.5 text-[#A1A1A1]">
               CHECKING
@@ -188,21 +188,21 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
 
       {/* 2-column split: Event Distribution & System Telemetry */}
       <section className="grid gap-px border border-[#1F1F1F] bg-[#1F1F1F] lg:grid-cols-2">
-        <div className="bg-[#0A0A0A] p-5">
+        <div className="flex flex-col bg-[#0A0A0A] p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+            <h2 className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A8A]">
               Event Distribution
             </h2>
-            <span className="font-mono text-[11px] text-[#666666]">
+            <span className="font-mono text-[11px] text-[#8A8A8A]">
               {initialLoading ? "—" : `${totalEvents} total`}
             </span>
           </div>
           {initialLoading ? (
-            <div className="space-y-3.5">
+            <div className="flex flex-1 flex-col justify-between gap-3.5">
               {EVENT_STATUSES.map(({ status }) => (
                 <div key={status} className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <Skeleton className="h-3 w-32" />
+                    <Skeleton className="h-3 w-28" />
                     <Skeleton className="h-3 w-12" />
                   </div>
                   <Skeleton className="h-1.5 w-full rounded-none" />
@@ -210,7 +210,7 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
               ))}
             </div>
           ) : (
-            <div className="hg-fade-in space-y-3">
+            <div className="hg-fade-in flex flex-1 flex-col justify-between gap-3">
               {EVENT_STATUSES.map(({ status, label }) => {
                 const count = stats?.events_by_status[status] ?? 0;
                 const pct = totalEvents > 0 ? Math.round((count / totalEvents) * 100) : 0;
@@ -222,14 +222,13 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
                     onClick={() => onNavigate(`#/events?status=${status}`)}
                     className="group block w-full text-left"
                   >
-                    <div className="mb-1 flex items-center justify-between text-[12px]">
-                      <span className="flex items-center gap-2 text-[#A1A1A1] transition-colors group-hover:text-white">
-                        <span>{label}</span>
-                        <span className="font-mono text-[10px] text-[#666666]">{status}</span>
+                    <div className="mb-1.5 flex items-center justify-between text-[12px]">
+                      <span className="text-[#A1A1A1] transition-colors group-hover:text-white">
+                        {label}
                       </span>
                       <span className="font-mono text-[12px] text-white">
                         {count}{" "}
-                        <span className="inline-block w-9 text-right text-[10px] text-[#666666]">
+                        <span className="inline-block w-9 text-right text-[10px] text-[#8A8A8A]">
                           {pct}%
                         </span>
                       </span>
@@ -249,22 +248,23 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
 
         <div className="flex flex-col bg-[#0A0A0A]">
           <div className="border-b border-[#1F1F1F] p-5">
-            <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+            <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A8A]">
               System Telemetry
             </h2>
             <div className="divide-y divide-[#171717] border border-[#1F1F1F] bg-black">
               <div className="flex items-center justify-between px-3.5 py-2.5 text-[13px]">
-                <span className="text-[#A1A1A1]">PostgreSQL</span>
+                <span className="text-[#A1A1A1]">Postgres</span>
                 {health === null ? (
-                  <span className="font-mono text-[11px] text-[#666666]">checking…</span>
+                  <span className="font-mono text-[11px] text-[#8A8A8A]">—</span>
                 ) : health.postgres ? (
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-white">
-                    ● connected
+                    <span aria-hidden="true">●</span>
+                    <span>OK</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
-                    <span className="text-[#A1A1A1]">○</span>
-                    <span className="rounded-[4px] bg-white px-1.5 py-px text-[10px] font-semibold text-black">
+                    <span className="text-[#A1A1A1]" aria-hidden="true">○</span>
+                    <span className="rounded-[4px] bg-white px-1.5 py-px text-[10px] font-semibold tracking-wider text-black">
                       DOWN
                     </span>
                   </span>
@@ -273,15 +273,16 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
               <div className="flex items-center justify-between px-3.5 py-2.5 text-[13px]">
                 <span className="text-[#A1A1A1]">Redis</span>
                 {health === null ? (
-                  <span className="font-mono text-[11px] text-[#666666]">checking…</span>
+                  <span className="font-mono text-[11px] text-[#8A8A8A]">—</span>
                 ) : health.redis ? (
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-white">
-                    ● connected
+                    <span aria-hidden="true">●</span>
+                    <span>OK</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
-                    <span className="text-[#A1A1A1]">○</span>
-                    <span className="rounded-[4px] bg-white px-1.5 py-px text-[10px] font-semibold text-black">
+                    <span className="text-[#A1A1A1]" aria-hidden="true">○</span>
+                    <span className="rounded-[4px] bg-white px-1.5 py-px text-[10px] font-semibold tracking-wider text-black">
                       DOWN
                     </span>
                   </span>
@@ -291,7 +292,7 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
           </div>
 
           <div className="flex-1 p-5">
-            <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+            <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A8A]">
               Quick Actions
             </h2>
             <div className="divide-y divide-[#171717] border border-[#1F1F1F] bg-black">

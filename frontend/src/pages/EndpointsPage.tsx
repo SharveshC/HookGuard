@@ -210,7 +210,7 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
       <div className="overflow-hidden border border-[#1F1F1F] bg-[#0A0A0A]">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[840px] border-collapse text-left text-[13px]">
-            <thead className="border-b border-[#1F1F1F] bg-[#050505] text-[10px] uppercase tracking-[0.06em] text-[#666666]">
+            <thead className="border-b border-[#1F1F1F] bg-[#050505] text-[10px] uppercase tracking-[0.06em] text-[#8A8A8A]">
               <tr>
                 <th className="w-10 px-3 py-2.5 text-center font-medium">Pin</th>
                 <th className="px-4 py-2.5 font-medium">Name / ID</th>
@@ -279,7 +279,7 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
                       <td className="px-4 py-2.5">
                         <div className="font-medium text-white">
                           {ep.name}{" "}
-                          <span className="font-mono text-[11px] font-normal text-[#666666]">
+                          <span className="font-mono text-[11px] font-normal text-[#8A8A8A]">
                             ({ep.id.slice(0, 8)})
                           </span>
                         </div>
@@ -302,13 +302,13 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
                             enforced
                           </span>
                         ) : (
-                          <span className="text-[#666666]">pass-through</span>
+                          <span className="text-[#8A8A8A]">pass-through</span>
                         )}
                       </td>
                       <td className="px-4 py-2.5">
                         <ActiveBadge active={ep.is_active} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-[#666666]">
+                      <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-[#8A8A8A]">
                         {formatDateTime(ep.created_at)}
                       </td>
                       <td className="px-4 py-2.5 text-right">
@@ -327,6 +327,11 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
               )}
             </tbody>
           </table>
+        </div>
+        <div className="border-t border-[#1F1F1F] bg-[#050505] px-4 py-2 font-mono text-[11px] text-[#8A8A8A]">
+          {searchQuery.trim()
+            ? `${visibleEndpoints.length} of ${endpoints.length} endpoint${endpoints.length === 1 ? "" : "s"}`
+            : `${endpoints.length} endpoint${endpoints.length === 1 ? "" : "s"}`}
         </div>
       </div>
 
@@ -363,7 +368,7 @@ const INPUT_CLASS =
 const MONO_INPUT_CLASS =
   "w-full rounded-[6px] border border-[#262626] bg-[#050505] px-3 py-2 font-mono text-[12px] text-white placeholder-[#525252] focus:border-[#525252]";
 const LABEL_CLASS =
-  "mb-1.5 block text-[11px] font-medium uppercase tracking-[0.06em] text-[#666666]";
+  "mb-1.5 block text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A8A]";
 
 function CreateEndpointModal({
   originRect,

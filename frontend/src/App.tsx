@@ -122,7 +122,7 @@ function SidebarNav({
 
   return (
     <nav className="flex-1 px-2 py-3" aria-label="Primary navigation">
-      <div className="mb-2 px-2.5 text-[10px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+      <div className="mb-2 px-2.5 text-[10px] font-medium uppercase tracking-[0.06em] text-[#8A8A8A]">
         Console
       </div>
       <div ref={navRef} className="relative space-y-0.5">
@@ -302,31 +302,13 @@ export default function App() {
       <SidebarNav activeKey={route.page} onNavigate={navigate} />
 
       <div className="shrink-0 border-t border-[#1F1F1F] p-3.5">
-        <div className="mb-2.5 text-[10px] font-medium uppercase tracking-[0.06em] text-[#666666]">
+        <div className="mb-2.5 text-[10px] font-medium uppercase tracking-[0.06em] text-[#8A8A8A]">
           Infrastructure
         </div>
         <div className="space-y-1.5">
           <ServiceHealthRow label="Postgres" up={health ? health.postgres : null} />
           <ServiceHealthRow label="Redis" up={health ? health.redis : null} />
         </div>
-
-        <button
-          type="button"
-          onClick={(e) => openAuthModal(e.currentTarget)}
-          className={`mt-3.5 flex w-full items-center justify-between rounded-[6px] border px-2.5 py-1.5 text-[12px] transition-colors ${
-            hasSavedKey
-              ? "border-[#525252] bg-[#141414] text-white hover:bg-[#1A1A1A]"
-              : "border-[#262626] bg-[#0A0A0A] text-[#A1A1A1] hover:border-[#333333] hover:text-white"
-          }`}
-        >
-          <span className="inline-flex items-center gap-2">
-            <KeyRound className="h-3.5 w-3.5" />
-            API Key
-          </span>
-          <span className="font-mono text-[10px] uppercase tracking-wider text-[#666666]">
-            {hasSavedKey ? "SET" : "OFF"}
-          </span>
-        </button>
       </div>
     </>
   );
@@ -361,7 +343,7 @@ export default function App() {
               <Menu className="h-4 w-4" />
             </button>
             <div className="flex min-w-0 items-center gap-2 text-[13px]">
-              <span className="text-[#666666]">HookGuard</span>
+              <span className="text-[#8A8A8A]">HookGuard</span>
               <span className="text-[#333333]">/</span>
               <span className="truncate font-medium text-white">{PAGE_TITLES[route.page]}</span>
               {breadcrumbSuffix ? (
@@ -393,6 +375,9 @@ export default function App() {
             >
               <KeyRound className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Key</span>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#8A8A8A]">
+                {hasSavedKey ? "ON" : "OFF"}
+              </span>
             </button>
 
             <ActionButton

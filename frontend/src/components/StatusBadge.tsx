@@ -6,7 +6,7 @@ const EVENT_STATUS_META: Record<
 > = {
   DELIVERED: {
     glyph: "●",
-    className: "border-[#262626] bg-[#0A0A0A] text-white",
+    className: "border-transparent bg-transparent px-0 text-white",
     glyphClass: "text-white",
   },
   PENDING: {
@@ -26,7 +26,7 @@ const EVENT_STATUS_META: Record<
   },
   QUARANTINED: {
     glyph: "▪",
-    className: "border-[#666666] bg-[#141414] text-white",
+    className: "border-[#525252] bg-[#141414] text-white",
     glyphClass: "text-white",
   },
   DLQ: {
@@ -101,7 +101,7 @@ export function ActiveBadge({ active }: { active: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 font-mono text-[11px] ${
-        active ? "text-white" : "text-[#666666]"
+        active ? "text-white" : "text-[#8A8A8A]"
       }`}
     >
       <span aria-hidden="true" className="leading-none">
