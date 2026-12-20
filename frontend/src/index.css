@@ -1,16 +1,286 @@
 @import "tailwindcss";
 
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-sidebar: #050505;
+  --bg-surface: #0a0a0a;
+  --bg-hover: #111111;
+  --bg-raised: #141414;
+  --border-subtle: #171717;
+  --border: #1f1f1f;
+  --border-strong: #333333;
+  --text: #ffffff;
+  --text-secondary: #a1a1a1;
+  --text-muted: #666666;
+}
+
 @layer base {
+  html,
   body {
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
-  code, pre, textarea.font-mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  code,
+  pre,
+  textarea.font-mono,
+  .font-mono {
+    font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 1px solid #525252;
+    outline-offset: 1px;
+  }
+
+  input[type="checkbox"] {
+    accent-color: #ffffff;
+  }
+
+  select option {
+    background-color: #0a0a0a;
+    color: #ededed;
+  }
+
+  ::selection {
+    background-color: #ffffff;
+    color: #000000;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(63 63 70) transparent;
+    scrollbar-color: #333333 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #333333;
+    border-radius: 4px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #525252;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* HookGuard Monochrome Micro-Interactions (strictly achromatic R=G=B)        */
+/* -------------------------------------------------------------------------- */
+
+/* Toggle switch thumb position & squash */
+.hg-switch-thumb {
+  transform: translateX(1px);
+  transform-origin: center;
+}
+.hg-switch-thumb[data-checked="true"] {
+  transform: translateX(11px);
+}
+
+/* Skeleton base (static when reduced motion) */
+.hg-skeleton {
+  background-color: #141414;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 1. Toggle squash-and-stretch */
+  .hg-switch-thumb {
+    transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .hg-switch-thumb[data-squash="true"][data-checked="false"] {
+    transform: translateX(1px) scaleX(1.24) scaleY(0.84);
+  }
+  .hg-switch-thumb[data-squash="true"][data-checked="true"] {
+    transform: translateX(11px) scaleX(1.24) scaleY(0.84);
+  }
+
+  /* 5. Skeleton achromatic shimmer + content handoff */
+  @keyframes hg-shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+  .hg-skeleton {
+    background-color: #0a0a0a;
+    background-image: linear-gradient(90deg, #0a0a0a 0%, #1a1a1a 50%, #0a0a0a 100%);
+    background-size: 200% 100%;
+    animation: hg-shimmer 1.4s ease-in-out infinite;
+  }
+
+  @keyframes hg-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .hg-fade-in {
+    animation: hg-fade-in 180ms ease-out both;
+  }
+
+  /* 6. ActionButton progress bar & glyph pop */
+  @keyframes hg-progress {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
+  }
+  .hg-btn-progress {
+    animation: hg-progress 950ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes hg-pop-in {
+    0% {
+      transform: scale(0.7);
+      opacity: 0;
+    }
+    100% {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
+  .hg-pop-in {
+    animation: hg-pop-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* 7. Origin-aware modal dialog & right-edge drawer */
+  @keyframes hg-dialog-enter {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .hg-dialog-enter {
+    animation: hg-dialog-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes hg-drawer-enter {
+    from {
+      opacity: 0;
+      transform: translateX(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  .hg-drawer-enter {
+    animation: hg-drawer-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes hg-backdrop-enter {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .hg-backdrop-enter {
+    animation: hg-backdrop-enter 160ms ease-out both;
+  }
+
+  /* 8. Search expand */
+  .hg-search-shell {
+    transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease;
+  }
+
+  /* 10. Liquid heart monochrome gooey burst */
+  @keyframes hg-heart-pop {
+    0% {
+      transform: scale(0.78);
+    }
+    55% {
+      transform: scale(1.16);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  .hg-heart-pop {
+    transform-origin: 14px 14px;
+    animation: hg-heart-pop 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  @keyframes hg-drop-1 {
+    0% {
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: translate(-7px, -8px) scale(0.2);
+      opacity: 0;
+    }
+  }
+  @keyframes hg-drop-2 {
+    0% {
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: translate(7px, -8px) scale(0.2);
+      opacity: 0;
+    }
+  }
+  @keyframes hg-drop-3 {
+    0% {
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: translate(-8px, 5px) scale(0.2);
+      opacity: 0;
+    }
+  }
+  @keyframes hg-drop-4 {
+    0% {
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+    }
+    100% {
+      transform: translate(8px, 5px) scale(0.2);
+      opacity: 0;
+    }
+  }
+  .hg-drop-1 {
+    transform-origin: 14px 14px;
+    animation: hg-drop-1 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .hg-drop-2 {
+    transform-origin: 14px 14px;
+    animation: hg-drop-2 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .hg-drop-3 {
+    transform-origin: 14px 14px;
+    animation: hg-drop-3 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .hg-drop-4 {
+    transform-origin: 14px 14px;
+    animation: hg-drop-4 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 }
