@@ -1,14 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Activity,
   GitPullRequest,
+  KeyRound,
   LayoutDashboard,
   RefreshCw,
   ShieldCheck,
   Webhook,
 } from "lucide-react";
-import { api } from "./lib/api";
+import {
+  api,
+  getAdminApiKey,
+  setAdminApiKey,
+  setUnauthorizedHandler,
+} from "./lib/api";
 import type { EventStatus, HealthResponse, SchemaPatchStatus } from "./types/api";
+import { Modal } from "./components/Modal";
 import { EndpointsPage } from "./pages/EndpointsPage";
 import { EventsPage } from "./pages/EventsPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -68,10 +75,23 @@ export default function App() {
   const [refreshToken, setRefreshToken] = useState(0);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authReason, setAuthReason] = useState<string | null>(null);
+  const [apiKeyDraft, setApiKeyDraft] = useState(() => getAdminApiKey());
+  const [hasSavedKey, setHasSavedKey] = useState(() => Boolean(getAdminApiKey()));
 
   const navigate = useCallback((hash: string) => {
     window.location.hash = hash;
     setRoute(parseHash(hash));
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler((detail) => {
+      setAuthReason(detail);
+      setApiKeyDraft(getAdminApiKey());
+      setAuthModalOpen(true);
+    });
+    return () => setUnauthorizedHandler(null);
   }, []);
 
   useEffect(() => {
@@ -85,6 +105,24 @@ export default function App() {
   const triggerRefresh = useCallback(() => {
     setRefreshToken((n) => n + 1);
   }, []);
+
+  function handleSaveApiKey(event: FormEvent) {
+    event.preventDefault();
+    setAdminApiKey(apiKeyDraft);
+    setHasSavedKey(Boolean(apiKeyDraft.trim()));
+    setAuthReason(null);
+    setAuthModalOpen(false);
+    triggerRefresh();
+  }
+
+  function handleClearApiKey() {
+    setAdminApiKey("");
+    setApiKeyDraft("");
+    setHasSavedKey(false);
+    setAuthReason(null);
+    setAuthModalOpen(false);
+    triggerRefresh();
+  }
 
   useEffect(() => {
     void api
@@ -171,6 +209,23 @@ export default function App() {
           </label>
           <button
             type="button"
+            onClick={() => {
+              setAuthReason(null);
+              setApiKeyDraft(getAdminApiKey());
+              setAuthModalOpen(true);
+            }}
+            title={hasSavedKey ? "Admin API key configured" : "Set Admin API key"}
+            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-medium ${
+              hasSavedKey
+                ? "border-teal-500/40 bg-teal-500/15 text-teal-200 hover:bg-teal-500/25"
+                : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800"
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            API Key
+          </button>
+          <button
+            type="button"
             onClick={triggerRefresh}
             className="inline-flex items-center gap-1.5 rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
           >
@@ -212,6 +267,57 @@ export default function App() {
           ) : null}
         </main>
       </div>
+
+      {authModalOpen ? (
+        <Modal
+          title="Admin API Key"
+          subtitle="Stored only in sessionStorage for this tab and sent as X-API-Key on /api/* requests."
+          onClose={() => setAuthModalOpen(false)}
+        >
+          <form onSubmit={handleSaveApiKey} className="space-y-4">
+            {authReason ? (
+              <div className="rounded border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">
+                {authReason}
+              </div>
+            ) : null}
+            <label className="block text-xs text-zinc-300">
+              <span className="mb-1 block font-medium">X-API-Key</span>
+              <input
+                type="password"
+                autoFocus
+                value={apiKeyDraft}
+                onChange={(e) => setApiKeyDraft(e.target.value)}
+                placeholder="Enter ADMIN_API_KEY (leave blank if auth is disabled)"
+                className="w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 focus:border-teal-500 focus:outline-none"
+              />
+            </label>
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={handleClearApiKey}
+                className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+              >
+                Clear Key
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAuthModalOpen(false)}
+                  className="rounded border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded bg-teal-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-teal-500"
+                >
+                  Save &amp; Reload
+                </button>
+              </div>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_admin_api_key
 from app.db.database import get_db
 from app.db.models import (
     DeliveryAttempt,
@@ -24,7 +25,11 @@ from app.schemas.events import (
 from app.services.patching import evaluate_patch_on_payload
 from app.services.schema_drift import detect_schema_drift
 
-router = APIRouter(prefix="/api/events", tags=["events"])
+router = APIRouter(
+    prefix="/api/events",
+    tags=["events"],
+    dependencies=[Depends(require_admin_api_key)],
+)
 
 _REPLAYABLE_STATUSES = frozenset({EventStatus.DLQ, EventStatus.QUARANTINED})
 

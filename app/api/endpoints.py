@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_admin_api_key
 from app.core.config import Settings, get_settings
 from app.db.database import get_db
 from app.db.models import Endpoint
@@ -16,7 +17,11 @@ from app.schemas.endpoints import (
 from app.services.security import generate_signing_secret
 from app.services.ssrf import SSRFBlockedError, validate_target_url
 
-router = APIRouter(prefix="/api/endpoints", tags=["endpoints"])
+router = APIRouter(
+    prefix="/api/endpoints",
+    tags=["endpoints"],
+    dependencies=[Depends(require_admin_api_key)],
+)
 
 
 @router.post(

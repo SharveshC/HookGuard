@@ -3,10 +3,15 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_admin_api_key
 from app.db.database import get_db
 from app.db.models import Endpoint, Event, EventStatus, SchemaPatch, SchemaPatchStatus
 
-router = APIRouter(prefix="/api/stats", tags=["stats"])
+router = APIRouter(
+    prefix="/api/stats",
+    tags=["stats"],
+    dependencies=[Depends(require_admin_api_key)],
+)
 
 
 class StatsResponse(BaseModel):

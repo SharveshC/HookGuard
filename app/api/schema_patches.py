@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import require_admin_api_key
 from app.db.database import get_db
 from app.db.models import Endpoint, Event, EventStatus, SchemaPatch, SchemaPatchStatus, utc_now
 from app.schemas.schema_patches import (
@@ -21,7 +22,11 @@ from app.services.patching import (
     order_operations,
 )
 
-router = APIRouter(prefix="/api/schema-patches", tags=["schema-patches"])
+router = APIRouter(
+    prefix="/api/schema-patches",
+    tags=["schema-patches"],
+    dependencies=[Depends(require_admin_api_key)],
+)
 
 
 def _to_summary(patch: SchemaPatch, quarantined_count: int) -> SchemaPatchSummaryResponse:

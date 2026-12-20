@@ -44,6 +44,29 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=10, ge=0, le=100)
     healthcheck_timeout_seconds: float = Field(default=2.0, gt=0, le=30.0)
 
+    # Optional management API authentication & explicit CORS origins.
+    admin_api_key: SecretStr | None = None
+    cors_allowed_origins: str = ""
+
+    @field_validator("admin_api_key", mode="before")
+    @classmethod
+    def normalize_admin_api_key(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def validate_cors_origins(cls, value: str) -> str:
+        origins = [item.strip() for item in value.split(",") if item.strip()]
+        if "*" in origins:
+            raise ValueError("CORS_ALLOWED_ORIGINS must not contain wildcard '*'.")
+        return ",".join(origins)
+
+    @property
+    def parsed_cors_origins(self) -> list[str]:
+        return [item.strip() for item in self.cors_allowed_origins.split(",") if item.strip()]
+
     @field_validator("database_url")
     @classmethod
     def validate_database_url(cls, value: SecretStr) -> SecretStr:

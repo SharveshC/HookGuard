@@ -18,6 +18,36 @@ import type {
   StatsResponse,
 } from "../types/api";
 
+const ADMIN_API_KEY_STORAGE_KEY = "hookguard_admin_api_key";
+
+type UnauthorizedHandler = (detail: string) => void;
+let onUnauthorized: UnauthorizedHandler | null = null;
+
+export function getAdminApiKey(): string {
+  try {
+    return window.sessionStorage.getItem(ADMIN_API_KEY_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setAdminApiKey(key: string): void {
+  try {
+    const trimmed = key.trim();
+    if (trimmed) {
+      window.sessionStorage.setItem(ADMIN_API_KEY_STORAGE_KEY, trimmed);
+    } else {
+      window.sessionStorage.removeItem(ADMIN_API_KEY_STORAGE_KEY);
+    }
+  } catch {
+    /* ignore storage restrictions */
+  }
+}
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  onUnauthorized = handler;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -75,12 +105,14 @@ export function formatApiErrorDetail(payload: unknown, fallback: string): string
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const apiKey = url.startsWith("/api/") ? getAdminApiKey() : "";
   let response: Response;
   try {
     response = await fetch(url, {
       ...init,
       headers: {
         ...(init?.body ? { "Content-Type": "application/json" } : {}),
+        ...(apiKey ? { "X-API-Key": apiKey } : {}),
         ...(init?.headers ?? {}),
       },
     });
@@ -102,7 +134,11 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const fallback = response.statusText || `HTTP ${response.status} error`;
-    throw new ApiError(response.status, formatApiErrorDetail(body, fallback));
+    const detail = formatApiErrorDetail(body, fallback);
+    if (response.status === 401 && url.startsWith("/api/")) {
+      onUnauthorized?.(detail);
+    }
+    throw new ApiError(response.status, detail);
   }
 
   return body as T;

@@ -80,7 +80,8 @@ export function EventsPage({
       setItems(data.items);
       setTotal(data.total);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setLoading(false);
     }
@@ -90,7 +91,9 @@ export function EventsPage({
     void load();
   }, [load, refreshToken]);
 
-  const endpointNameById = new Map(endpoints.map((ep) => [ep.id, ep.name]));
+  const endpointNameById = new Map(
+    endpoints.map((ep) => [ep.id, `${ep.name} (${ep.id.slice(0, 8)})`]),
+  );
 
   return (
     <div className="space-y-5">
@@ -132,7 +135,7 @@ export function EventsPage({
             <option value="">All endpoints</option>
             {endpoints.map((ep) => (
               <option key={ep.id} value={ep.id}>
-                {ep.name}
+                {ep.name} ({ep.id.slice(0, 8)})
               </option>
             ))}
           </select>
@@ -294,7 +297,8 @@ function EventDetailDrawer({
       const data = await api.getEvent(eventId);
       setDetail(data);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setLoading(false);
     }
@@ -315,7 +319,8 @@ function EventDetailDrawer({
       await load();
       onReplayed();
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setReplaying(false);
     }

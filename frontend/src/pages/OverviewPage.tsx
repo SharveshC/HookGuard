@@ -46,7 +46,8 @@ export function OverviewPage({ refreshToken, health, onNavigate }: OverviewPageP
       const data = await api.getStats();
       setStats(data);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setLoading(false);
     }

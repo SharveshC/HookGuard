@@ -75,7 +75,8 @@ export function SchemaPatchesPage({
       setItems(data.items);
       setTotal(data.total);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setLoading(false);
     }
@@ -85,7 +86,9 @@ export function SchemaPatchesPage({
     void load();
   }, [load, refreshToken]);
 
-  const endpointNameById = new Map(endpoints.map((ep) => [ep.id, ep.name]));
+  const endpointNameById = new Map(
+    endpoints.map((ep) => [ep.id, `${ep.name} (${ep.id.slice(0, 8)})`]),
+  );
 
   async function handleCopyFingerprint(patchId: string, fp: string) {
     const ok = await copyToClipboard(fp);
@@ -268,7 +271,8 @@ function SchemaPatchDetailDrawer({
           : (eventsData.items[0]?.id ?? ""),
       );
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setLoading(false);
     }
@@ -288,7 +292,8 @@ function SchemaPatchDetailDrawer({
       const data = await api.previewSchemaPatch(patch.id, { event_id: selectedEventId });
       setPreview(data);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setBusy(false);
     }
@@ -305,7 +310,8 @@ function SchemaPatchDetailDrawer({
       await load();
       onChanged();
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setBusy(false);
     }
@@ -321,7 +327,8 @@ function SchemaPatchDetailDrawer({
       await load();
       onChanged();
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setBusy(false);
     }

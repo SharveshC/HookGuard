@@ -50,7 +50,8 @@ export function EndpointsPage({ refreshToken, onEndpointsChanged }: EndpointsPag
       const data = await api.listEndpoints();
       setEndpoints(data);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setLoading(false);
     }
@@ -304,7 +305,8 @@ function CreateEndpointModal({
       const created = await api.createEndpoint(payload);
       onCreated(created);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setSubmitting(false);
     }
@@ -502,7 +504,8 @@ function EditEndpointDrawer({
       await api.updateEndpoint(endpoint.id, diff);
       onSaved();
     } catch (err) {
-      setError(getErrorMessage(err));
+      const info = getErrorMessage(err);
+      if (info.status !== 401) setError(info);
     } finally {
       setSubmitting(false);
     }
