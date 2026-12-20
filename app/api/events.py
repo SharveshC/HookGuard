@@ -33,6 +33,7 @@ _REPLAYABLE_STATUSES = frozenset({EventStatus.DLQ, EventStatus.QUARANTINED})
 async def list_events(
     endpoint_id: uuid.UUID | None = None,
     event_status: EventStatus | None = Query(default=None, alias="status"),
+    schema_patch_id: uuid.UUID | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -43,6 +44,8 @@ async def list_events(
         filters.append(Event.endpoint_id == endpoint_id)
     if event_status is not None:
         filters.append(Event.status == event_status)
+    if schema_patch_id is not None:
+        filters.append(Event.schema_patch_id == schema_patch_id)
 
     count_stmt = select(func.count(Event.id)).where(*filters)
     total = int((await db.execute(count_stmt)).scalar_one())
